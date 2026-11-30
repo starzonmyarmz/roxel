@@ -108,6 +108,28 @@ impl Theme {
     }
 }
 
+/// Opaque blend of `fg` over `bg` at `alpha` (0–255). Tints and washes use
+/// this instead of a translucent fill, which greys out over dark panels.
+pub fn mix(fg: egui::Color32, bg: egui::Color32, alpha: u8) -> egui::Color32 {
+    let a = alpha as u16;
+    let inv = 255 - a;
+    let blend = |f: u8, b: u8| (((f as u16) * a + (b as u16) * inv + 127) / 255) as u8;
+    egui::Color32::from_rgb(
+        blend(fg.r(), bg.r()),
+        blend(fg.g(), bg.g()),
+        blend(fg.b(), bg.b()),
+    )
+}
+
+/// X/Y/Z axis colors shared by every 3D overlay: orientation cube, origin
+/// triad, mirror planes. `_DIM` marks the negative direction on the cube.
+pub const AXIS_X: Color = Color::srgb(0.92, 0.30, 0.34);
+pub const AXIS_X_DIM: Color = Color::srgb(0.55, 0.22, 0.24);
+pub const AXIS_Y: Color = Color::srgb(0.40, 0.84, 0.42);
+pub const AXIS_Y_DIM: Color = Color::srgb(0.25, 0.50, 0.27);
+pub const AXIS_Z: Color = Color::srgb(0.36, 0.58, 1.00);
+pub const AXIS_Z_DIM: Color = Color::srgb(0.22, 0.36, 0.62);
+
 impl Default for Theme {
     fn default() -> Self {
         Theme::dark()
@@ -212,6 +234,89 @@ mod tests {
                 i.g(),
                 i.b()
             );
+        }
+    }
+
+    /// `--name: #RRGGBB;` hex variables in the CSS rule whose selector list
+    /// ends with `selector {`.
+    fn css_vars(selector: &str) -> std::collections::HashMap<String, egui::Color32> {
+        let css = include_str!("../docs/theme/roxel.css");
+        let start = css
+            .find(&format!("{selector} {{"))
+            .unwrap_or_else(|| panic!("no `{selector}` rule in roxel.css"));
+        let body = &css[start..start + css[start..].find('}').unwrap()];
+        body.lines()
+            .filter_map(|l| {
+                let (name, value) = l.trim().strip_prefix("--")?.split_once(':')?;
+                let hex = value.trim().strip_suffix(';')?.strip_prefix('#')?;
+                let rgb = u32::from_str_radix(hex, 16).ok()?;
+                let [_, r, g, b] = rgb.to_be_bytes();
+                Some((name.to_string(), egui::Color32::from_rgb(r, g, b)))
+            })
+            .collect()
+    }
+
+    fn css_pairs(t: &Theme) -> [(&'static str, egui::Color32); 12] {
+        [
+            ("bg", t.bg),
+            ("fg", t.text),
+            ("fg-muted", t.text_muted),
+            ("fg-dim", t.text_dim),
+            ("panel", t.panel),
+            ("surface", t.surface),
+            ("surface-hover", t.surface_hover),
+            ("border", t.border),
+            ("faint", t.faint),
+            ("accent", t.accent),
+            ("accent-dim", t.accent_dim),
+            ("on-accent", t.on_accent),
+        ]
+    }
+
+    #[test]
+    fn docs_css_matches_theme() {
+        for (selector, theme) in [(".ayu", Theme::dark()), ("html:not(.js)", Theme::light())] {
+            let vars = css_vars(selector);
+            for (name, color) in css_pairs(&theme) {
+                assert_eq!(
+                    vars.get(name),
+                    Some(&color),
+                    "roxel.css `{selector}` --{name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mix_hits_endpoints_and_rounds() {
+        let fg = egui::Color32::from_rgb(200, 100, 0);
+        let bg = egui::Color32::from_rgb(0, 100, 200);
+        assert_eq!(mix(fg, bg, 0), bg);
+        assert_eq!(mix(fg, bg, 255), fg);
+        assert_eq!(mix(fg, bg, 128), egui::Color32::from_rgb(100, 100, 100));
+    }
+
+    #[test]
+    fn each_axis_color_leads_with_its_own_channel_and_dims_darker() {
+        let rgb = |c: Color| {
+            let s = c.to_srgba();
+            [s.red, s.green, s.blue]
+        };
+        for (i, (full, dim)) in [
+            (AXIS_X, AXIS_X_DIM),
+            (AXIS_Y, AXIS_Y_DIM),
+            (AXIS_Z, AXIS_Z_DIM),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (f, d) = (rgb(full), rgb(dim));
+            for j in 0..3 {
+                if j != i {
+                    assert!(f[i] > f[j], "axis {i} isn't led by its own channel");
+                }
+                assert!(d[j] <= f[j], "axis {i} dim is brighter than full");
+            }
         }
     }
 

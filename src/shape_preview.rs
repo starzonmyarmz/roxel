@@ -11,6 +11,7 @@ use crate::theme::Theme;
 use crate::tools::{
     CurrentColor, ExtraColors, ShapeOptions, ShapeState, Tool, ToolState, color_pool, sample_color,
 };
+use crate::ui::tokens::alpha;
 use roxel::grid::Color8;
 use roxel::shapes::{ShapePrimitive, compute_shape_cells};
 
@@ -30,7 +31,7 @@ pub fn spawn_shape_preview(
 ) {
     let mesh = meshes.add(empty_mesh());
     let material = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 1.0, 1.0, 0.4),
+        base_color: Color::WHITE.with_alpha(alpha::unit(alpha::GHOST)),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
@@ -164,14 +165,14 @@ pub fn shape_preview_system(
         if let Some(mut m) = assets.materials.get_mut(&inputs.handles.material) {
             if multi {
                 // White base lets vertex colors show through unmodified.
-                m.base_color = Color::srgba(1.0, 1.0, 1.0, 0.4);
+                m.base_color = Color::WHITE.with_alpha(alpha::unit(alpha::GHOST));
             } else {
                 let c = inputs.color.0;
                 m.base_color = Color::srgba(
                     c[0] as f32 / 255.0,
                     c[1] as f32 / 255.0,
                     c[2] as f32 / 255.0,
-                    0.4,
+                    alpha::unit(alpha::GHOST),
                 );
             }
         }

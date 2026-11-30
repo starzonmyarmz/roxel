@@ -13,7 +13,7 @@ use crate::tools::{
 use crate::ui::dialogs::{CurrentProjectPath, DocStatus};
 use crate::ui::palette::{self, PaletteChoice, PaletteRenameState, Palettes, WorkingPalette};
 use crate::ui::tokens::{
-    font, gap, height, motion, pad, radius, size, space, stroke, swatch, width,
+    alpha, font, gap, height, motion, pad, radius, size, space, stroke, swatch, width,
 };
 use crate::ui::{ZoomReadout, color_picker, icons, widgets};
 use bevy::math::IVec3;
@@ -527,7 +527,7 @@ fn palette_grid(
         ui.painter().rect_filled(
             ghost.translate(egui::vec2(0.0, space::XXS)),
             egui::CornerRadius::same(radius::XS),
-            egui::Color32::from_black_alpha(70),
+            egui::Color32::from_black_alpha(alpha::DRAG_SHADOW),
         );
         ui.painter().rect(
             ghost,

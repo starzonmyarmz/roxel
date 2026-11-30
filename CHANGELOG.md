@@ -10,6 +10,10 @@ Add bullets under `## [Unreleased]`, grouped as Added, Changed, Fixed or Removed
 
 - Mirror on X, Y or Z: Brush, Erase, Paint and Shape strokes are mirrored across the center of the model as you draw. Turn it on under Edit → Mirror.
 
+### Changed
+
+- The origin axes now use the same red, green and blue as the orientation cube, and shape previews are slightly more opaque, matching brush previews.
+
 ## [1.5.0] - 2026-11-25
 
 ### Added

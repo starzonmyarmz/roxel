@@ -11,8 +11,7 @@ use bevy_egui::egui::epaint::Shadow;
 /// Font sizes (proportional + monospace). `BODY` doubles as the mono size so
 /// hex strings and stat values match adjacent body text.
 pub mod font {
-    /// Inspector section labels — rendered uppercase with a SemiBold family.
-    #[allow(dead_code)] // adopted by widgets::section in the typography pass
+    /// Inspector section labels — title-cased, SemiBold family.
     pub const SECTION: f32 = 12.0;
     pub const SMALL: f32 = 12.0;
     pub const BODY: f32 = 14.0;
@@ -31,32 +30,22 @@ pub mod radius {
     pub const SM: u8 = 6; // standalone buttons, command palette rows
     pub const MD: u8 = 8; // menus, popups, hero swatch, INSIDE_PILL
     pub const LG: u8 = 12; // modal windows
-    pub const PILL: u8 = 18; // floating pill menu, status chip
+    pub const PILL: u8 = 18; // floating pill menu, tool island
     /// Radius for children nested directly inside a floating pill surface.
     /// Pinned to `MD` so a tool button corner reads concentric with its pill
     /// parent instead of carving a smaller square out of it.
     pub const INSIDE_PILL: u8 = MD;
 }
 
-/// Three-tier elevation. Pick by intent, not by raw blur/offset. Larger tier
-/// = surface further off the canvas.
+/// Elevation tiers. Pick by intent, not by raw blur/offset. Larger tier =
+/// surface further off the canvas.
 ///
-/// - `low` — resting inspector cards, palette toolbar rows
 /// - `mid` — floating pill menu, tool island, dropdown popups
 /// - `high` — modal windows, command palette, toast stack
 pub mod shadow {
     use super::Shadow;
     use bevy_egui::egui::Color32;
 
-    #[allow(dead_code)] // adopted by collapsible inspector sections
-    pub fn low() -> Shadow {
-        Shadow {
-            offset: [0, 1],
-            blur: 4,
-            spread: 0,
-            color: Color32::from_black_alpha(30),
-        }
-    }
     pub fn mid() -> Shadow {
         Shadow {
             offset: [0, 4],
@@ -89,10 +78,9 @@ pub mod space {
     /// Left text inset for field-like controls (select dropdown trigger, palette
     /// switcher group headers). Off the 4-px grid by intent, like `FOOTER_GROUP`.
     pub const FIELD_PAD_X: f32 = 10.0;
-    #[allow(dead_code)] // reserved for layout tuning
     pub const LG: f32 = 16.0;
     /// Margin between canvas edge and a floating UI element (pill menu, tool
-    /// island, status chip).
+    /// island, toasts).
     pub const FLOAT_GAP: f32 = 16.0;
     pub const POPOVER_TOP: f32 = 60.0; // search popovers' offset below the window top
     pub const PANEL_INSET: f32 = 12.0; // inspector content inset from the panel edges
@@ -115,14 +103,10 @@ pub mod gap {
 pub mod pad {
     use super::Vec2;
     pub const NONE: Vec2 = Vec2::new(0.0, 0.0); // icon-only buttons
-    #[allow(dead_code)] // reserved icon+text row padding; kept for the token grid
-    pub const ICON: Vec2 = Vec2::new(8.0, 0.0);
     pub const BUTTON: Vec2 = Vec2::new(12.0, 4.0); // chip_button
     pub const MENU: Vec2 = Vec2::new(8.0, 8.0); // popover menu items (… palette actions)
     pub const DEFAULT: Vec2 = Vec2::new(12.0, 8.0); // global default
     pub const DIALOG: Vec2 = Vec2::new(16.0, 8.0); // modal action buttons
-    #[allow(dead_code)] // adopted once egui exposes a tooltip frame override
-    pub const TOOLTIP: Vec2 = Vec2::new(10.0, 6.0); // tooltip popup inner padding
     pub const MODAL: Vec2 = Vec2::new(20.0, 16.0); // modal window / new-project inner margin
     pub const SEARCH: Vec2 = Vec2::new(14.0, 12.0); // command palette + switcher search frame
     pub const TOAST: Vec2 = Vec2::new(14.0, 10.0); // toast card inner margin
@@ -162,8 +146,7 @@ pub mod swatch {
     pub const PALETTE: Vec2 = Vec2::new(24.0, 24.0);
     pub const PREVIEW: Vec2 = Vec2::new(24.0, 24.0); // standalone editable color swatches (canvas/shot bg)
     pub const PREVIEW_SM: Vec2 = Vec2::new(12.0, 12.0); // switcher row preview swatches — square
-    #[allow(dead_code)] // tool rail uses a Button cell, not a swatch — reserved if that changes
-    pub const TOOL: Vec2 = Vec2::new(28.0, 28.0);
+    pub const TOOL: Vec2 = Vec2::new(28.0, 28.0); // shape picker option cell
     pub const HERO_HEIGHT: f32 = 56.0; // foreground colour swatch height
 }
 
@@ -180,9 +163,8 @@ pub mod size {
     pub const RULE_HEIGHT: f32 = 20.0; // vertical_rule
     pub const TOOL_BUTTON: Vec2 = Vec2::new(40.0, 40.0); // tool_button square
     pub const ICON_BUTTON: Vec2 = Vec2::new(28.0, 26.0); // icon_only_button min
-    pub const ACTION_ROW_HEIGHT: f32 = 26.0; // wide_action_button, select_row
-    #[allow(dead_code)] // reserved — used by widgets::select_dropdown
-    pub const DROPDOWN_HEIGHT: f32 = 28.0;
+    pub const ACTION_ROW_HEIGHT: f32 = 26.0; // default interact height, select_dropdown rows
+    pub const DROPDOWN_HEIGHT: f32 = 28.0; // select_dropdown trigger
     pub const PREFS_LABEL: Vec2 = Vec2::new(72.0, 20.0);
     pub const CMD_PALETTE_ROW: f32 = 30.0;
     pub const CMD_PALETTE_HEADER_ROW: f32 = 24.0; // palette switcher group header
@@ -201,7 +183,6 @@ pub mod width {
     pub const MODAL_PREFS: f32 = 340.0;
     /// Right-hand control width inside a Preferences row (`MODAL_PREFS` minus
     /// the label column and modal margins).
-    #[allow(dead_code)] // reserved — last caller (prefs color format) moved to the View menu
     pub const PREFS_DROPDOWN: f32 = 200.0;
     /// Three-button confirm modals (unsaved changes, discard palette edits),
     /// wide enough for all three actions on one row.
@@ -224,18 +205,6 @@ pub mod width {
     pub const RENAME_FIELD_MIN: f32 = 60.0;
     pub const TOAST: f32 = 360.0;
     pub const COACHMARK: f32 = 256.0;
-    /// Maximum width of the floating pill menu on Win/Linux. The pill sizes
-    /// itself to its content; this is just an upper bound for layout.
-    #[allow(dead_code)] // reserved for tighter pill layouts
-    pub const FLOAT_MENU: f32 = 320.0;
-    /// Minimum width of the bottom-right status chip. Lets short scenes
-    /// (`0×0×0`) still read as a pill instead of squishing to a circle.
-    #[allow(dead_code)] // reserved if the status chip layout returns
-    pub const STATUS_CHIP_MIN: f32 = 220.0;
-    /// Outer width of the floating tool island (icon-only mode). Labels mode
-    /// expands via egui wrap; no separate token.
-    #[allow(dead_code)] // referenced once egui exposes a fixed-width island layout
-    pub const TOOL_ISLAND: f32 = 56.0;
 }
 
 /// Animation durations (seconds). Not on the px grid — these are time, not space.
@@ -245,16 +214,31 @@ pub mod motion {
     pub const SWATCH_REFLOW: f32 = 0.12;
 }
 
+/// Opacity (0–255) for overlays, washes and preview geometry. Not on the px
+/// grid. 3D overlays take the 0–1 form via `unit`.
+pub mod alpha {
+    pub const SHEEN: u8 = 14; // white highlight over the onboarding hero band
+    pub const VIGNETTE_LIGHT: u8 = 14;
+    pub const VIGNETTE_DARK: u8 = 28;
+    pub const STATUS_TINT: u8 = 36; // toast status color blended into the panel
+    pub const ACCENT_WASH: u8 = 46; // selected tool fill: accent blended into the panel
+    pub const OVERLAY_BUTTON: u8 = 56; // dark disc behind a button on an image
+    pub const OVERLAY_BUTTON_HOVER: u8 = 96;
+    pub const DRAG_SHADOW: u8 = 70; // drop shadow under a dragged swatch
+    pub const SCRIM: u8 = 96; // full-window dim behind a modal
+    pub const GHOST: u8 = 115; // brush and shape preview voxels
+    pub const PREVIEW_OUTLINE: u8 = 140; // tool preview outline (theme text)
+    pub const MIRROR_PLANE: u8 = 153;
+
+    pub fn unit(a: u8) -> f32 {
+        a as f32 / 255.0
+    }
+}
+
 /// Container heights / max-heights.
 pub mod height {
     pub const COMMAND_PALETTE_MAX: f32 = 318.0;
     pub const MODAL_SHORTCUTS_MAX: f32 = 480.0;
-    /// Height of the floating pill menu row.
-    #[allow(dead_code)] // reserved for pill-height tuning
-    pub const FLOAT_MENU: f32 = 36.0;
-    /// Height of the floating status chip.
-    #[allow(dead_code)] // reserved for chip-height tuning
-    pub const STATUS_CHIP: f32 = 32.0;
     /// Reserved vertical space at the top of the macOS window for the
     /// transparent titlebar + traffic-light buttons when
     /// `fullsize_content_view` is enabled.
@@ -283,15 +267,11 @@ mod tests {
 
     #[test]
     fn shadow_tiers_strictly_increase_in_depth() {
-        let low = shadow::low();
         let mid = shadow::mid();
         let high = shadow::high();
-        assert!(low.blur < mid.blur);
         assert!(mid.blur < high.blur);
-        assert!(low.offset[1] < mid.offset[1]);
         assert!(mid.offset[1] < high.offset[1]);
         // Alpha increases with depth so the further surface reads as more lifted.
-        assert!(low.color.a() < mid.color.a());
         assert!(mid.color.a() < high.color.a());
     }
 
@@ -320,102 +300,9 @@ mod tests {
     }
 
     #[test]
-    fn all_scalars_even() {
-        for v in [
-            space::XXS,
-            space::XS,
-            space::SX,
-            space::SM,
-            space::FOOTER_GROUP,
-            space::MD,
-            space::LG,
-            space::FLOAT_GAP,
-            space::POPOVER_TOP,
-            space::PANEL_INSET,
-            space::PREFS_INDENT,
-        ] {
-            assert_eq!(v as u32 % 2, 0, "space {v} is odd");
-            assert!(v >= 0.0);
-        }
+    fn fonts_even() {
         for v in [font::SECTION, font::SMALL, font::BODY, font::HEADING] {
             assert_eq!(v as u32 % 2, 0, "font {v} is odd");
-        }
-        for v in [icon::XS, icon::SM, icon::MD, icon::LG, icon::HERO] {
-            assert_eq!(v as u32 % 2, 0, "icon {v} is odd");
-        }
-    }
-
-    #[test]
-    fn pad_and_gap_vecs_even() {
-        let vs = [
-            pad::NONE,
-            pad::ICON,
-            pad::BUTTON,
-            pad::MENU,
-            pad::DEFAULT,
-            pad::DIALOG,
-            pad::MODAL,
-            pad::SEARCH,
-            pad::TOAST,
-            gap::NONE,
-            gap::TIGHT,
-            gap::DEFAULT,
-        ];
-        for v in vs {
-            assert_eq!(v.x as u32 % 2, 0, "pad/gap x={} is odd", v.x);
-            assert_eq!(v.y as u32 % 2, 0, "pad/gap y={} is odd", v.y);
-        }
-    }
-
-    #[test]
-    fn size_width_height_all_even() {
-        let scalars = [
-            size::RULE_HEIGHT,
-            size::ACTION_ROW_HEIGHT,
-            size::DROPDOWN_HEIGHT,
-            size::CMD_PALETTE_ROW,
-            size::CMD_PALETTE_HEADER_ROW,
-            size::COLOR_AREA,
-            size::PICKER_HANDLE,
-            size::COACHMARK_CLOSE,
-            size::PAGE_DOT,
-            width::CATEGORY_CHIP,
-            width::TOOLTIP,
-            width::SLIDER,
-            width::FIELD_MIN,
-            width::RENAME_FIELD_MIN,
-            height::COACHMARK_BODY_EST,
-            height::HUE_BAR,
-            height::SECTION_HEADER,
-            width::TOP_BAR_MENU,
-            width::SIDE_PANEL,
-            width::SIDE_PANEL_MAX,
-            width::MODAL_PREFS,
-            width::PREFS_DROPDOWN,
-            width::MODAL_CONFIRM,
-            width::MODAL_ABOUT,
-            width::MODAL_SHOT,
-            width::SHOT_PREVIEW,
-            width::SHOT_CONTROLS,
-            width::COMMAND_PALETTE,
-            width::TOAST,
-            width::COACHMARK,
-            width::FLOAT_MENU,
-            width::STATUS_CHIP_MIN,
-            width::TOOL_ISLAND,
-            height::COMMAND_PALETTE_MAX,
-            height::FLOAT_MENU,
-            height::STATUS_CHIP,
-            height::MAC_TITLEBAR_GUTTER,
-            height::COACHMARK_HERO,
-        ];
-        for v in scalars {
-            assert_eq!(v as u32 % 2, 0, "size scalar {v} is odd");
-        }
-        let vecs = [size::ICON_BUTTON, size::PREFS_LABEL, size::TOOL_BUTTON];
-        for v in vecs {
-            assert_eq!(v.x as u32 % 2, 0, "size vec x={} is odd", v.x);
-            assert_eq!(v.y as u32 % 2, 0, "size vec y={} is odd", v.y);
         }
     }
 
@@ -436,6 +323,152 @@ mod tests {
         assert!(space::FOOTER_GROUP < space::MD);
         assert!(space::MD < space::LG);
         assert!(space::LG <= space::FLOAT_GAP);
+    }
+
+    macro_rules! named {
+        ($($t:expr),* $(,)?) => { [$((stringify!($t), $t as f32)),*] };
+    }
+
+    fn layout_scalars() -> Vec<(&'static str, f32)> {
+        let vecs = [
+            ("gap::TIGHT", gap::TIGHT),
+            ("gap::DEFAULT", gap::DEFAULT),
+            ("pad::BUTTON", pad::BUTTON),
+            ("pad::MENU", pad::MENU),
+            ("pad::DEFAULT", pad::DEFAULT),
+            ("pad::DIALOG", pad::DIALOG),
+            ("pad::MODAL", pad::MODAL),
+            ("pad::SEARCH", pad::SEARCH),
+            ("pad::TOAST", pad::TOAST),
+            ("pad::COACHMARK", pad::COACHMARK),
+            ("swatch::RECENT", swatch::RECENT),
+            ("swatch::PALETTE", swatch::PALETTE),
+            ("swatch::PREVIEW", swatch::PREVIEW),
+            ("swatch::PREVIEW_SM", swatch::PREVIEW_SM),
+            ("swatch::TOOL", swatch::TOOL),
+            ("size::TOOL_BUTTON", size::TOOL_BUTTON),
+            ("size::ICON_BUTTON", size::ICON_BUTTON),
+            ("size::PREFS_LABEL", size::PREFS_LABEL),
+        ];
+        let mut out: Vec<(&'static str, f32)> = named![
+            space::XXS,
+            space::XS,
+            space::SX,
+            space::SM,
+            space::FOOTER_GROUP,
+            space::MD,
+            space::FIELD_PAD_X,
+            space::LG,
+            space::FLOAT_GAP,
+            space::POPOVER_TOP,
+            space::PANEL_INSET,
+            space::PREFS_INDENT,
+            icon::XS,
+            icon::SM,
+            icon::MD,
+            icon::LG,
+            icon::HERO,
+            swatch::HERO_HEIGHT,
+            size::RULE_HEIGHT,
+            size::ACTION_ROW_HEIGHT,
+            size::DROPDOWN_HEIGHT,
+            size::CMD_PALETTE_ROW,
+            size::CMD_PALETTE_HEADER_ROW,
+            size::COLOR_AREA,
+            size::PICKER_HANDLE,
+            size::COACHMARK_CLOSE,
+            size::PAGE_DOT,
+            width::TOP_BAR_MENU,
+            width::SIDE_PANEL,
+            width::SIDE_PANEL_MAX,
+            width::MODAL_PREFS,
+            width::PREFS_DROPDOWN,
+            width::MODAL_CONFIRM,
+            width::MODAL_ABOUT,
+            width::MODAL_PLUGIN_PARAMS,
+            width::MODAL_SHORTCUTS,
+            width::MODAL_SHOT,
+            width::SHOT_PREVIEW,
+            width::SHOT_CONTROLS,
+            width::COMMAND_PALETTE,
+            width::CATEGORY_CHIP,
+            width::TOOLTIP,
+            width::SLIDER,
+            width::FIELD_MIN,
+            width::RENAME_FIELD_MIN,
+            width::TOAST,
+            width::COACHMARK,
+            height::COMMAND_PALETTE_MAX,
+            height::MODAL_SHORTCUTS_MAX,
+            height::MAC_TITLEBAR_GUTTER,
+            height::COACHMARK_HERO,
+            height::COACHMARK_BODY_EST,
+            height::HUE_BAR,
+            height::SECTION_HEADER,
+        ]
+        .to_vec();
+        for (name, v) in vecs {
+            out.push((name, v.x));
+            out.push((name, v.y));
+        }
+        out
+    }
+
+    /// Layout tokens off the 4-px grid. Each is tuned by eye; adding one
+    /// here should be a deliberate choice, not a way to silence the test.
+    const OFF_GRID: &[&str] = &[
+        "space::XXS",
+        "space::SX",
+        "space::FOOTER_GROUP",
+        "space::FIELD_PAD_X",
+        "icon::SM",
+        "pad::SEARCH",
+        "pad::TOAST",
+        "size::ICON_BUTTON",
+        "size::ACTION_ROW_HEIGHT",
+        "size::CMD_PALETTE_ROW",
+        "size::PAGE_DOT",
+        "height::COMMAND_PALETTE_MAX",
+        "height::SECTION_HEADER",
+    ];
+
+    #[test]
+    fn layout_tokens_sit_on_the_4px_grid() {
+        for (name, v) in layout_scalars() {
+            assert_eq!(v.fract(), 0.0, "{name} = {v} is fractional");
+            assert_eq!(v as u32 % 2, 0, "{name} = {v} is odd");
+            if !OFF_GRID.contains(&name) {
+                assert_eq!(v as u32 % 4, 0, "{name} = {v} is off the 4-px grid");
+            }
+        }
+    }
+
+    #[test]
+    fn off_grid_list_has_no_stale_entries() {
+        let scalars = layout_scalars();
+        for name in OFF_GRID {
+            assert!(
+                scalars
+                    .iter()
+                    .any(|(n, v)| n == name && !(*v as u32).is_multiple_of(4)),
+                "{name} is on the grid now; drop it from OFF_GRID"
+            );
+        }
+    }
+
+    #[test]
+    fn strokes_strictly_increase() {
+        assert!(stroke::HAIR > 0.0);
+        assert!(stroke::HAIR < stroke::NORMAL);
+        assert!(stroke::NORMAL < stroke::ACCENT);
+    }
+
+    #[test]
+    fn hover_and_dark_alphas_are_stronger() {
+        assert!(alpha::OVERLAY_BUTTON < alpha::OVERLAY_BUTTON_HOVER);
+        assert!(alpha::VIGNETTE_LIGHT < alpha::VIGNETTE_DARK);
+        assert_eq!(alpha::unit(255), 1.0);
+        assert_eq!(alpha::unit(0), 0.0);
     }
 
     #[test]

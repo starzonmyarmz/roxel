@@ -18,7 +18,7 @@ use crate::camera::ViewportRect;
 use crate::gizmo::GizmoRect;
 use crate::theme::{Preferences, PreferencesWindow, Theme, save_preferences};
 use crate::ui::icons;
-use crate::ui::tokens::{font, gap, height, icon, pad, radius, size, space, width};
+use crate::ui::tokens::{alpha, font, gap, height, icon, pad, radius, size, space, width};
 use crate::ui::{CommandPalette, UnsavedGuard};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
@@ -317,7 +317,7 @@ pub fn onboarding_overlay_system(
                             sw: 0,
                             se: 0,
                         },
-                        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                        egui::Color32::from_white_alpha(alpha::SHEEN),
                     );
 
                     // Centered hero icon, tinted accent.
@@ -337,9 +337,9 @@ pub fn onboarding_overlay_system(
                     let close_resp =
                         ui.interact(close_rect, area_id.with("close"), egui::Sense::click());
                     let close_bg = if close_resp.hovered() {
-                        egui::Color32::from_rgba_unmultiplied(0, 0, 0, 96)
+                        egui::Color32::from_black_alpha(alpha::OVERLAY_BUTTON_HOVER)
                     } else {
-                        egui::Color32::from_rgba_unmultiplied(0, 0, 0, 56)
+                        egui::Color32::from_black_alpha(alpha::OVERLAY_BUTTON)
                     };
                     ui.painter()
                         .circle_filled(close_rect.center(), close_size.x * 0.5, close_bg);

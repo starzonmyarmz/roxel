@@ -1,6 +1,6 @@
 use crate::theme::Theme;
 use crate::ui::icons;
-use crate::ui::tokens::{font, icon, pad, radius, shadow, space, width};
+use crate::ui::tokens::{alpha, font, icon, pad, radius, shadow, space, width};
 use bevy::prelude::*;
 use bevy_egui::egui;
 use std::collections::VecDeque;
@@ -9,7 +9,6 @@ use std::collections::VecDeque;
 pub enum ToastKind {
     Success,
     Error,
-    #[allow(dead_code)] // reserved for future neutral notifications
     Info,
 }
 
@@ -22,15 +21,10 @@ pub struct Toast {
 
 pub const SUCCESS_TTL: f32 = 3.5;
 pub const ERROR_TTL: f32 = 6.0;
-#[allow(dead_code)]
 pub const INFO_TTL: f32 = 3.5;
 pub const MAX_TOASTS: usize = 4;
 
 const FADE_WINDOW: f32 = 0.5;
-
-/// Alpha (0–255) of the kind accent blended over the panel for the toast card
-/// fill. Low enough to read as a translucent tint, not a saturated block.
-const TINT_ALPHA: u8 = 36;
 
 #[derive(Resource, Default)]
 pub struct Toasts(pub VecDeque<Toast>);
@@ -42,7 +36,6 @@ impl Toasts {
     pub fn error(&mut self, message: impl Into<String>) {
         self.push(ToastKind::Error, message.into(), ERROR_TTL);
     }
-    #[allow(dead_code)]
     pub fn info(&mut self, message: impl Into<String>) {
         self.push(ToastKind::Info, message.into(), INFO_TTL);
     }
@@ -96,7 +89,7 @@ pub fn draw_toasts(ctx: &egui::Context, theme: &Theme, toasts: &Toasts) {
                 // with a side bar. End-of-life fade scales the whole toast's
                 // opacity (fill, shadow, icon, text) so it dissolves uniformly
                 // rather than the bg lerping to panel while text stays opaque.
-                let tinted = blend_alpha(accent, theme.panel, TINT_ALPHA);
+                let tinted = crate::theme::mix(accent, theme.panel, alpha::STATUS_TINT);
                 ui.scope(|ui| {
                     ui.multiply_opacity(fade);
                     egui::Frame::default()
@@ -131,22 +124,6 @@ pub fn draw_toasts(ctx: &egui::Context, theme: &Theme, toasts: &Toasts) {
                 });
             }
         });
-}
-
-/// Blend `fg` over `bg` at alpha (0..255). Used so the toast accent reads as a
-/// translucent tint on the panel without relying on egui's alpha-compositing
-/// for the underlying drop shadow (which clips at the frame edge).
-fn blend_alpha(fg: egui::Color32, bg: egui::Color32, alpha: u8) -> egui::Color32 {
-    let a = alpha as u16;
-    let inv = 255 - a;
-    let mix = |f: u8, b: u8| -> u8 {
-        (((f as u16) * a + (b as u16) * inv + 127) / 255).clamp(0, 255) as u8
-    };
-    egui::Color32::from_rgb(
-        mix(fg.r(), bg.r()),
-        mix(fg.g(), bg.g()),
-        mix(fg.b(), bg.b()),
-    )
 }
 
 #[cfg(test)]

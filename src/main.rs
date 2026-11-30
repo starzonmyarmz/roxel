@@ -718,9 +718,9 @@ fn draw_origin_system(
         return;
     }
     let len = 1.0;
-    gizmos.line(Vec3::ZERO, Vec3::X * len, Color::srgba(1.0, 0.3, 0.3, fade));
-    gizmos.line(Vec3::ZERO, Vec3::Y * len, Color::srgba(0.3, 1.0, 0.3, fade));
-    gizmos.line(Vec3::ZERO, Vec3::Z * len, Color::srgba(0.3, 0.3, 1.0, fade));
+    gizmos.line(Vec3::ZERO, Vec3::X * len, theme::AXIS_X.with_alpha(fade));
+    gizmos.line(Vec3::ZERO, Vec3::Y * len, theme::AXIS_Y.with_alpha(fade));
+    gizmos.line(Vec3::ZERO, Vec3::Z * len, theme::AXIS_Z.with_alpha(fade));
 }
 
 /// Soft radial vignette painted over the 3D canvas. Fakes a fullscreen
@@ -743,9 +743,9 @@ fn vignette_system(
     if rect.width() < 4.0 || rect.height() < 4.0 {
         return;
     }
-    let corner_alpha: u8 = match theme.mode {
-        crate::theme::ThemeMode::Dark => 28,
-        crate::theme::ThemeMode::Light => 14,
+    let corner_alpha = match theme.mode {
+        crate::theme::ThemeMode::Dark => crate::ui::tokens::alpha::VIGNETTE_DARK,
+        crate::theme::ThemeMode::Light => crate::ui::tokens::alpha::VIGNETTE_LIGHT,
     };
     let corner = bevy_egui::egui::Color32::from_black_alpha(corner_alpha);
     let center = bevy_egui::egui::Color32::TRANSPARENT;

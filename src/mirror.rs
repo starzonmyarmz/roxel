@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::GridResource;
+use crate::ui::tokens::alpha;
 use roxel::history::History;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,11 +147,14 @@ pub fn draw_mirror_planes_system(
     }
     for (axis, [a, b, c, d]) in mirror.plane_quads() {
         let color = match axis {
-            MirrorAxis::X => Color::srgba(1.0, 0.3, 0.3, 0.6),
-            MirrorAxis::Y => Color::srgba(0.3, 1.0, 0.3, 0.6),
-            MirrorAxis::Z => Color::srgba(0.3, 0.3, 1.0, 0.6),
+            MirrorAxis::X => crate::theme::AXIS_X,
+            MirrorAxis::Y => crate::theme::AXIS_Y,
+            MirrorAxis::Z => crate::theme::AXIS_Z,
         };
-        gizmos.linestrip([a, b, c, d, a], color);
+        gizmos.linestrip(
+            [a, b, c, d, a],
+            color.with_alpha(alpha::unit(alpha::MIRROR_PLANE)),
+        );
     }
 }
 
