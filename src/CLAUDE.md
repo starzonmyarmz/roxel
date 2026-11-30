@@ -16,7 +16,7 @@ Every `set` flips `dirty`, inserts owning chunk into `dirty_chunks`, plus seam-n
 
 `PreviewHide` (`mesh.rs`): erase preview hides target cell; paint preview swaps it in place via `PreviewHide.recolor`. Change to either re-triggers chunk rebuild even when `grid.dirty` is false. Driven by `brush_preview_system` (`preview.rs`) and `shape_preview_system` (`shape_preview.rs`), both scheduled `before(regenerate_mesh_system)`.
 
-All tool preview outlines go through `PreviewGizmos` group (`preview.rs`): `depth_bias = -1.0`, `line.width = 2.5`, `perspective = false`. **Depth bias is mandatory** — without it, outlines flush against a neighbour's face get z-occluded and silently vanish. Color is `accent_outline_color(&theme)` (system blue). Don't reintroduce a luminance-contrast outline — reads as generic edge, not tool affordance.
+All tool preview outlines go through `PreviewGizmos` group (`preview.rs`): `depth_bias = -1.0`, `line.width = 2.5`, `perspective = false`. **Depth bias is mandatory** — without it, outlines flush against a neighbour's face get z-occluded and silently vanish. Color is `accent_outline_color(&theme)` (`theme.text` at 55% alpha). Don't reintroduce a luminance-contrast outline — reads as generic edge, not tool affordance.
 
 Previews hide during orbit (RMB), gizmo drag, or mid-stroke — checked via mouse, `GizmoDrag.active`, `PointerState.stroking`. Don't reintroduce a preview that flashes during orbit.
 

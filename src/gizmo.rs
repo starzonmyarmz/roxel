@@ -86,15 +86,8 @@ pub fn spawn_gizmo(
 }
 
 fn axis_colors() -> (Color, Color, Color, Color, Color, Color) {
-    // X=red, Y=green, Z=blue. Negative axes dimmed.
-    (
-        Color::srgb(0.92, 0.30, 0.34),
-        Color::srgb(0.55, 0.22, 0.24),
-        Color::srgb(0.40, 0.84, 0.42),
-        Color::srgb(0.25, 0.50, 0.27),
-        Color::srgb(0.36, 0.58, 1.00),
-        Color::srgb(0.22, 0.36, 0.62),
-    )
+    use crate::theme::{AXIS_X, AXIS_X_DIM, AXIS_Y, AXIS_Y_DIM, AXIS_Z, AXIS_Z_DIM};
+    (AXIS_X, AXIS_X_DIM, AXIS_Y, AXIS_Y_DIM, AXIS_Z, AXIS_Z_DIM)
 }
 
 fn cube_face_layout() -> [(Vec3, Quat); 6] {

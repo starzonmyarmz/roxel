@@ -2,7 +2,9 @@ use super::icons;
 use crate::actions::{Chord, KeyToken, Platform};
 use crate::theme::{INTER_SEMIBOLD_FAMILY, Theme};
 use crate::tools::{Tool, ToolState};
-use crate::ui::tokens::{font, gap, height, icon, pad, radius, shadow, size, space, stroke, width};
+use crate::ui::tokens::{
+    alpha, font, gap, height, icon, pad, radius, shadow, size, space, stroke, width,
+};
 use bevy_egui::egui;
 use roxel::color_space::ColorSpace;
 use std::borrow::Cow;
@@ -19,21 +21,6 @@ pub fn vertical_rule(ui: &mut egui::Ui, theme: &Theme) {
         rect.y_range(),
         egui::Stroke::new(stroke::HAIR, theme.border),
     );
-}
-
-#[allow(dead_code)] // referenced only by tests; live tool hint now lives in tooltips
-pub fn tool_hint(t: Tool) -> &'static str {
-    match t {
-        Tool::Brush => "Click or drag to add voxels. Shift+click for line.",
-        Tool::Erase => "Click or drag to remove voxels. Shift+click for line.",
-        Tool::Paint => {
-            "Click or drag to recolor voxels. Double-click floods a region; F fills a selection."
-        }
-        Tool::Eyedropper => "Click a voxel to pick its color. Hold Alt to stay.",
-        Tool::Shape => "Drag for footprint, drag normal for depth, click commits. Esc cancels.",
-        Tool::Select => "Drag on a face to select a region.",
-        Tool::Move => "Drag selection to slide. Shift locks Y. Arrows nudge by 1.",
-    }
 }
 
 pub fn tool_button(
@@ -75,12 +62,7 @@ pub fn rail_button(
     // a low-alpha accent fill just desaturates to grey over the dark surface,
     // so blend opaquely to keep the hue. No hover state — selected is terminal,
     // so the wash holds steady on hover (same fill across all states).
-    let accent_wash = {
-        let t = 0.18;
-        let mix = |bg: u8, fg: u8| (bg as f32 + (fg as f32 - bg as f32) * t).round() as u8;
-        let (a, p) = (theme.accent, theme.panel);
-        egui::Color32::from_rgb(mix(p.r(), a.r()), mix(p.g(), a.g()), mix(p.b(), a.b()))
-    };
+    let accent_wash = crate::theme::mix(theme.accent, theme.panel, alpha::ACCENT_WASH);
 
     let (inactive_fill, hovered_fill, icon_tint) = if active {
         (accent_wash, accent_wash, theme.accent)
@@ -375,20 +357,6 @@ pub fn hint_label(ui: &mut egui::Ui, theme: &Theme, text: &str) {
                 .size(font::SMALL),
         )
         .wrap(),
-    );
-}
-
-/// Dim readout label, non-selectable. Used in former status bar; preserved
-/// for reuse in future read-only readouts.
-#[allow(dead_code)] // reserved
-pub fn status_label(ui: &mut egui::Ui, theme: &Theme, text: &str) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .color(theme.text_dim)
-                .size(font::SMALL),
-        )
-        .selectable(false),
     );
 }
 
@@ -700,9 +668,6 @@ pub fn window_panel<R>(
     resp
 }
 
-/// Alpha (0–255) of the full-screen dim painted behind an open modal.
-const SCRIM_ALPHA: u8 = 96;
-
 /// Full-screen dim backdrop drawn behind any open modal. Runs at
 /// `Order::Middle`: above the canvas and inspector, below the modal surfaces
 /// (which render at `Order::Foreground`, so they always sit on top). The
@@ -722,7 +687,7 @@ pub fn modal_scrim(ctx: &egui::Context) {
             ui.painter().rect_filled(
                 screen,
                 egui::CornerRadius::ZERO,
-                egui::Color32::from_black_alpha(SCRIM_ALPHA),
+                egui::Color32::from_black_alpha(alpha::SCRIM),
             );
         });
 }
@@ -1175,20 +1140,5 @@ mod tests {
         assert_eq!(section_header_text("PALETTE"), "Palette");
         assert_eq!(section_header_text("recent colors"), "Recent Colors");
         assert_eq!(section_header_text(""), "");
-    }
-
-    #[test]
-    fn tool_hint_covers_every_variant() {
-        for t in [
-            Tool::Brush,
-            Tool::Erase,
-            Tool::Paint,
-            Tool::Eyedropper,
-            Tool::Shape,
-            Tool::Select,
-            Tool::Move,
-        ] {
-            assert!(!tool_hint(t).is_empty(), "missing hint for {t:?}");
-        }
     }
 }

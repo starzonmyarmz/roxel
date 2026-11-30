@@ -15,20 +15,20 @@
 .light,
 .rust,
 html:not(.js) {
-    --bg: #F5F0E8;
+    --bg: #FCFCFD;
     --fg: #20242C;
     --fg-muted: #505A69;
     --fg-dim: #626C7A;
     --panel: #FFFFFF;
-    --surface: #EAE3D7;
-    --surface-hover: #E0D8CA;
-    --border: #DDD5C7;
-    --faint: #F9F6F1;
+    --surface: #F0F2F6;
+    --surface-hover: #E4E8F0;
+    --border: #D2D7E1;
+    --faint: #F8F9FB;
     --accent: #C84824;
     --accent-dim: #F8D5C9;
     --on-accent: #FFFFFF;
 
-    --sidebar-bg: #EFE9DF;
+    --sidebar-bg: var(--surface);
     --sidebar-fg: var(--fg-muted);
     --sidebar-non-existant: var(--fg-dim);
     --sidebar-active: var(--accent);

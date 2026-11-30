@@ -13,6 +13,7 @@ use crate::theme::Theme;
 use crate::tools::{
     CurrentColor, ExtraColors, PointerState, Tool, ToolState, color_pool, sample_color,
 };
+use crate::ui::tokens::alpha;
 use roxel::grid::Color8;
 
 /// Dedicated gizmo group for tool preview outlines (brush ghost, erase/paint
@@ -40,7 +41,7 @@ pub fn accent_outline_color(theme: &Theme) -> Color {
         c.r() as f32 / 255.0,
         c.g() as f32 / 255.0,
         c.b() as f32 / 255.0,
-        0.55,
+        alpha::unit(alpha::PREVIEW_OUTLINE),
     )
 }
 
@@ -92,7 +93,7 @@ pub fn spawn_brush_preview(
 ) {
     let mesh = meshes.add(Mesh::from(Cuboid::new(1.0, 1.0, 1.0)));
     let mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 1.0, 1.0, 0.45),
+        base_color: Color::WHITE.with_alpha(alpha::unit(alpha::GHOST)),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
@@ -177,7 +178,7 @@ pub fn brush_preview_system(
                 c[0] as f32 / 255.0,
                 c[1] as f32 / 255.0,
                 c[2] as f32 / 255.0,
-                0.45,
+                alpha::unit(alpha::GHOST),
             );
         }
         gizmos.cube(
