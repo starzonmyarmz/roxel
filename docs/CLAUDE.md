@@ -8,6 +8,8 @@ This is end-user documentation (how to *use* Roxel), **not** developer docs. No 
 
 When a change adds, removes, or alters **user-facing behavior**, update the matching page **in the same change**. Not CI-gated — it rides on author discipline (same as tests/CHANGELOG). If a change adds a whole feature area, add a page and link it from `src/SUMMARY.md`.
 
+A feature can reach the app, `rox` and plugins, and each one it reaches needs its own docs: a feature exposed to plugins isn't documented by `tools.md` alone. See "Features: every surface, every doc" in `AGENTS.md`.
+
 ## Page map — which change touches which page
 
 | You changed…                                              | Update                       |

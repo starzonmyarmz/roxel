@@ -65,9 +65,18 @@ Tests are inline `#[cfg(test)] mod tests` at the bottom of each `src/*.rs` and `
 
 **Always add/update tests when adding/modifying a feature** — `cargo test --workspace` is a pre-push gate.
 
-### User docs
+### Features: every surface, every doc
 
-User-facing docs live in `docs/src/*.md` (markdown; mdBook is the current renderer but the content is generator-agnostic). **When a change adds, removes, or alters user-facing behavior — a tool, shortcut, format, palette op, preference, menu — update the matching page in the same change.** See `docs/CLAUDE.md` for the page map. Not CI-gated; it rides on this rule.
+Roxel has four ways in: the app, the `rox` CLI, the plugin API and plugin UI. **When adding or changing a feature, decide for each surface whether the feature should reach it, and document every surface it reaches in the same change.** State what you decided per surface in the plan or PR description. Skipping a surface is fine; skipping it silently isn't. A feature with code but no docs isn't done.
+
+| Surface | Reach it when… | Docs to update |
+| --- | --- | --- |
+| **App** | always (it's the main surface) | the matching page in `docs/CLAUDE.md`'s page map (`tools.md`, `keyboard-shortcuts.md`, `preferences.md`, …); `README.md` Features/Controls if it's marquee |
+| **CLI** | the feature works headless: grid edits, formats, palettes, rendering. Add a `rox` command or flag, or a `rox apply` RON op | `docs/src/command-line.md`, plus the hand-written `USAGE` string in `roxel-cli/src/main.rs` |
+| **Plugin API** | a plugin could reasonably want to drive or read it. Add a `ctx` method, manifest field or `panel` row | spec first, before code: `docs/src/roxel.d.ts` and `docs/src/plugin-api.md`. Add or extend an example in `docs/src/plugins/examples/` when the usage isn't obvious |
+| **Plugin UI** | plugin toolbar buttons, menu items or inspector panels should interact with it | `docs/src/plugins.md` |
+
+Put the logic in `roxel-core` where it's renderer-free, so the app, `rox` and the plugin host share it rather than reimplement it. Docs live in `docs/src/*.md` (generator-agnostic markdown, rendered by mdBook); see `docs/CLAUDE.md` for the full page map and conventions. Not CI-gated; it rides on this rule.
 
 ## Releasing
 
