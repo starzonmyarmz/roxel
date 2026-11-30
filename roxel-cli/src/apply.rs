@@ -1,8 +1,8 @@
-use crate::color;
 use crate::convert;
 use crate::load::{self, Model};
 use anyhow::{Context, Result, anyhow, bail};
 use glam::IVec3;
+use roxel::color_space::parse_hex_rgba;
 use roxel::grid::VoxelGrid;
 use roxel::palette::Palette;
 use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude, line3d};
@@ -140,7 +140,7 @@ impl ColorTable {
             if name.is_empty() || name.starts_with('#') {
                 bail!("color name '{name}' can't be empty or start with '#'");
             }
-            let c = color::parse_hex(value)
+            let c = parse_hex_rgba(value)
                 .filter(|_| value.starts_with('#'))
                 .ok_or_else(|| {
                     anyhow!("color '{name}' must be #rrggbb or #rrggbbaa, not '{value}'")
@@ -154,8 +154,7 @@ impl ColorTable {
 
     fn resolve(&self, s: &str) -> Result<[u8; 4]> {
         if s.starts_with('#') {
-            return color::parse_hex(s)
-                .ok_or_else(|| anyhow!("'{s}' must be #rrggbb or #rrggbbaa"));
+            return parse_hex_rgba(s).ok_or_else(|| anyhow!("'{s}' must be #rrggbb or #rrggbbaa"));
         }
         self.0
             .get(s)

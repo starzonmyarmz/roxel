@@ -1,5 +1,4 @@
 mod apply;
-mod color;
 mod convert;
 mod info;
 mod load;
@@ -8,6 +7,7 @@ mod run;
 
 use anyhow::{Context, Result, anyhow, bail};
 use render::{MAX_SCALE, RenderOptions, VIEWS};
+use roxel::color_space::parse_hex_rgba;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -143,7 +143,7 @@ fn parse_render(args: &[String]) -> Result<Command> {
             }
             "--bg" => {
                 let v = value()?;
-                opts.background = color::parse_hex(v)
+                opts.background = parse_hex_rgba(v)
                     .ok_or_else(|| anyhow!("--bg must be #rrggbb or #rrggbbaa, not '{v}'"))?;
             }
             s if s.starts_with('-') && s.len() > 1 => bail!("unknown option '{s}'"),
@@ -212,7 +212,7 @@ fn parse_run(args: &[String]) -> Result<Command> {
             "--command" => command = Some(value()?.to_string()),
             "--color" => {
                 let v = value()?;
-                color = color::parse_hex(v)
+                color = parse_hex_rgba(v)
                     .ok_or_else(|| anyhow!("--color must be #rrggbb or #rrggbbaa, not '{v}'"))?;
             }
             "--param" => {

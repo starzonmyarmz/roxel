@@ -1,4 +1,4 @@
-use crate::color::to_hex;
+use roxel::color_space::to_hex_rgba;
 use roxel::grid::VoxelGrid;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -37,7 +37,7 @@ pub fn info(grid: &VoxelGrid) -> Info {
     let mut colors: Vec<ColorCount> = counts
         .into_iter()
         .map(|(c, count)| ColorCount {
-            color: to_hex(c),
+            color: to_hex_rgba(c),
             count,
         })
         .collect();
