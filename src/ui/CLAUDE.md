@@ -22,19 +22,17 @@ Inspector sections are flat (title-cased SemiBold title → content → full-wid
 
 `tool_button`, big swatch, palette/recent swatches: `egui::Button` wrapped in a scope that zeroes `button_padding` + `interact_size`. Keeps exact sizing while egui's AA tessellator renders cleanly (manual-painter version produced Retina jaggies).
 
-## Design tokens
+## Design rules
 
-**Every spacing, padding, radius, font size, icon size, swatch size, stroke width, fixed widget size, container width/height must resolve to `src/ui/tokens.rs` — not an inline literal.** Submodules: `font` (SMALL/BODY/HEADING, ≥12pt), `radius` (XS/SM/MD/LG/PILL u8, `PILL = 18`), `space` (scalar f32), `gap` (Vec2 item_spacing), `pad` (Vec2 button_padding), `icon`, `swatch`, `stroke` (HAIR/NORMAL/ACCENT), `size`, `width`, `height`, `motion` (animation durations in seconds — exempt from the px-grid rule).
-
-All values land on a 4-px grid and are even. Token guard tests in `tokens::tests` enforce. **Never inline a literal radius/padding/gap/font size.** Add a token if none fits. Colors stay in `Theme` (`theme.rs`) — they swap with mode.
+**Read `DESIGN.md` (repo root) before changing anything visual.** It's the single reference for colors, typography, spacing, radius, elevation, icons, component choice, states, copy and motion. This file covers implementation only. Token guard tests in `tokens::tests` enforce the grid rules.
 
 ## Widget helpers
 
 Helpers in `src/ui/widgets.rs`:
 - Structural: `section`, `section_header_action` + `section_divider` (section with a right-aligned header action, e.g. the palette `…` menu — content rendered inline between the two so action and content can each borrow shared state in turn), `prefs_row`, `modal_window`, `confirm_dialog` (heading + prompt + right-aligned buttons; one accent button answers Enter, Esc answers cancel — the unsaved-changes, discard-edits and delete-palette confirms all use it), `swatch_grid`, `vertical_rule`. Floating-surface: `pill_frame`, `floating_area`, `tool_island`, `pill_menu` (in `ui/floating.rs`).
-- Buttons: `tool_button` (over `rail_button`, the shared tool-rail square; plugin buttons use it directly), `icon_button`, `icon_only_button`, `dialog_button` (primary = accent), `chip_button`, `swatch_button` (egui `Button`, used only by the hero color swatch). Sidebar color swatches: the recent strip and palette grid share one cell — `swatch_cell` (allocates its own cell) / `swatch_cell_at` (paints at a caller-supplied rect so the palette grid can open a reorder gap). Both paint via `paint_swatch`, apply the same hover-grow, and attach `color_tooltip` (mono readout in the active `ColorSpace`). They look and behave identically; the palette layers drag-to-reorder + a remove context menu on the returned response. Paint-at-rect helpers: `paint_swatch` (state-aware square), `paint_add_swatch` (`+` affordance). Palette reorder: drop target is left as empty space (no placeholder paint); cells animate to their new slots via `ctx.animate_value_with_time` over `motion::SWATCH_REFLOW`, positioned by `slot_min_lerp` (fractional grid slot → cell top-left, lerped so swatches slide within a row and diagonally across a row break).
+- Buttons: `tool_button` (over `rail_button`, the shared tool-rail square; plugin buttons use it directly), `icon_only_button`, `dialog_button` (primary = accent), `chip_button`, `swatch_button` (egui `Button`, used only by the hero color swatch). Sidebar color swatches: the recent strip and palette grid share one cell — `swatch_cell` (allocates its own cell) / `swatch_cell_at` (paints at a caller-supplied rect so the palette grid can open a reorder gap). Both paint via `paint_swatch`, apply the same hover-grow, and attach `color_tooltip` (mono readout in the active `ColorSpace`). They look and behave identically; the palette layers drag-to-reorder + a remove context menu on the returned response. Paint-at-rect helpers: `paint_swatch` (state-aware square), `paint_add_swatch` (`+` affordance). Palette reorder: drop target is left as empty space (no placeholder paint); cells animate to their new slots via `ctx.animate_value_with_time` over `motion::SWATCH_REFLOW`, positioned by `slot_min_lerp` (fractional grid slot → cell top-left, lerped so swatches slide within a row and diagonally across a row break).
 - Key combos: `KeySeg` (key chip, Lucide modifier icon, or dim connecting word), `chord_segs`, `paint_key_segs` (right-aligned chips — command palette rows), `key_row` (label + chips — shortcuts sheet). Never draw ⌘/⌥/⇧ as text; the system mono font lacks them.
-- Labels: `stat_row`, `hint_label`, `status_label`, `hex_label`/`hex_string` (hex-only, Preferences custom-canvas-color row), `color_tooltip` (mono `ColorSpace::format` readout — every color reference in the sidebar uses it), `tool_label`, `plane_color_row`.
+- Labels: `stat_row`, `hint_label`, `hex_label`/`hex_string` (hex-only, Preferences custom-canvas-color row), `color_tooltip` (mono `ColorSpace::format` readout — every color reference in the sidebar uses it).
 
 **Prefer helpers over hand-rolling.** Promote a second call site into `widgets.rs`. Never reach for `egui::Window::new` or hand-painted hlines directly — use `modal_window`, `section`, or `hline_at` (pixel-snapped hairline across the clip rect, for dividers inside a frame such as the search popovers).
 
@@ -42,7 +40,7 @@ Helpers in `src/ui/widgets.rs`:
 
 `ui/icons.rs` — Lucide SVGs embedded via `egui::include_image!()` (compile-time). One function per asset: `brush`, `eraser`, `paint_bucket` (Paint — the merged recolor/flood/fill tool), `pipette`, `shapes`, `box_select`, `move_tool`, `undo`, `redo`, `plus`, `check`, `x`, `arrow_up`, `arrow_down`, `chevron_down`, `ellipsis`, `corner_down_left`, `square`, `circle`, `slash`, `globe` (Sphere shape). Plus dispatchers `shape_primitive(p)` and `tool(t)`. Plugin toolbar icons are a separate curated set in `assets/icons/plugin/`, declared once in the `plugin_icons!` macro (`PLUGIN_ICON_NAMES` + `plugin_icon(name)`); a test keeps it equal to `IconName` in `docs/src/roxel.d.ts`, and `plugin-api.md` lists the names too. Adding one is part of the plugin API.
 
-Buttons render icons **only** — never Unicode glyphs or emoji. Add a new function (and SVG to `assets/icons/`) before reaching for text.
+Sizing, tinting and the icons-only rule are in `DESIGN.md`.
 
 ## Palette resource
 
@@ -64,7 +62,7 @@ User palettes persist via `io::palettes` (see `roxel-core/src/io/CLAUDE.md`). Mu
 
 ## Theme + Preferences
 
-`Theme` (`theme.rs`) — Resource with all egui color slots + `mode: ThemeMode::{Light, Dark}`. `Theme::dark()` (bg `#191A2E`) / `Theme::light()`.
+`Theme` (`theme.rs`) — Resource with all egui color slots + `mode: ThemeMode::{Light, Dark}`. `Theme::dark()` / `Theme::light()`; the color roles and values are in `DESIGN.md`. `refresh_theme_system` rebuilds it every frame from `Preferences.theme`.
 
 `Preferences` (`theme.rs`) — fields: `theme`, `canvas_bg` (`MatchTheme` resolves via `canvas_match_color` to near-neutral grey, not bluish panel bg, so voxel hues read true — Light `#F2F3F6`, Dark `#1C1C1E`), `show_floor_grid` (master canvas chrome toggle: dot grid + vignette), `show_origin_axes` (RGB triad, auto-fades as voxels appear near origin) — both toggled from the **View** menu (native menu on macOS, floating pill on Win/Linux), no longer a Preferences row; `color_space` (`Hex`/`Rgb`/`Hsl`/`Hsb`/`Oklch` — conversions in `src/color_space.rs`; chosen from the View → Color Format menu, consumed by the picker popup), `show_floating_menu_bar` (default `!cfg!(target_os = "macos")`), `last_update_check`, `onboarding_seen`, `auto_update_check` (default `true`; opt-out checkbox in the Preferences "Updates" section — gates `updater::startup_check_system`), `last_dir` (directory the last file dialog landed in — every dialog spawn passes it to `dialogs::new_dialog` so Open/Save/Import/Export reopen there; `poll_dialogs_system` records `DialogResult::path().parent()` after each pick), `last_shape` (last `ShapePrimitive` chosen — seeds `ShapeOptions` at startup, written on every `SelectShape`), `ui_scale` (percent, one of `UI_SCALES`; Preferences → Appearance chips. `theme::apply_ui_scale_system` writes `ui_zoom()` through the primary context's `set_zoom_factor` (bevy_egui ≥ 0.40 drives scaling through `native_pixels_per_point`, so the zoom factor sticks). egui points then differ from logical window px by `ui_zoom()`: `GizmoRect` is stored in logical px (it's compared with `Window::cursor_position`), so egui-side readers multiply/divide by `prefs.ui_zoom()`; `ViewportRect` stays in egui points and is only used as ratios), `reduce_motion` (Preferences → Appearance → Motion; `Preferences::motion_secs(secs)` zeroes a duration — use it for any new `animate_value_with_time`; `theme::apply_motion_style` zeroes egui's `animation_time` from `ui_system`; `camera::apply_camera_motion_system` drops `PanOrbitCamera` orbit/pan/zoom smoothness to 0). **`Preferences` is `Clone` not `Copy`** (the `last_dir: Option<PathBuf>` field broke `Copy`).
 
@@ -80,7 +78,7 @@ Editable color fields backed by `ColorEditBuffer` (`color_space.rs`) live **insi
 
 Monospace **not embedded** — `load_system_monospace` reads `SFNSMono`/`Monaco` (macOS), `consola`/`cour` (Win), DejaVu/Ubuntu/Liberation (Linux). Falls back to egui built-in.
 
-For real bold use `FontFamily::Name(INTER_SEMIBOLD_FAMILY.into())`, not `.strong()` (`.strong()` adds an extra stroke pass, not a family switch).
+Which face and size to use where is in `DESIGN.md`.
 
 **Critical scheduling**: `font_setup` runs in `PreUpdate` between `EguiPreUpdateSet::InitContexts` and `EguiPreUpdateSet::BeginPass`. `Context::set_fonts` only takes effect on the next `begin_pass` — if installed inside `EguiPrimaryContextPass` (after begin_pass), first frame panics with `"FontFamily::Name(\"InterSemiBold\") is not bound to any fonts"`.
 

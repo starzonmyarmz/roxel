@@ -6,7 +6,8 @@ Read before working. Project knowledge is split by subdirectory so context stays
 
 - **`src/CLAUDE.md`** — core data flow (`VoxelGrid`, chunks, `History`, mesher, picking, preview), tools, camera, gizmo, canvas chrome, lighting, color space, snapshot, onboarding, updater, command-palette dispatch. Also `.rox` project format and new-project flow.
 - **`roxel-core/src/io/CLAUDE.md`** — file I/O: async dialog rule, axis remaps, AABB-shift, format specifics (`.vox`/`.qb`/`.gox`/`.obj`/`.gltf`/`.svg`/`.ase`), shared helpers, persisted resources (`palettes.ron`, `recent.ron`).
-- **`src/ui/CLAUDE.md`** — egui surface: panels and floating surfaces, design tokens, widget helpers, theme + preferences, fonts, icons, toasts, focus mode, mac titlebar, command-palette draw, onboarding overlay.
+- **`src/ui/CLAUDE.md`** — egui surface implementation: panels and floating surfaces, widget helpers, theme + preferences plumbing, font loading, icons, toasts, focus mode, mac titlebar, command-palette draw, onboarding overlay.
+- **`DESIGN.md`** — the design system: colors, typography, spacing, radius, elevation, icons, components, states, copy, motion. **Read before any visual change** (UI, canvas chrome, docs styling). Not lazy-loaded — open it yourself.
 - **`docs/CLAUDE.md`** — user-facing docs: page map, which feature changes touch which page, the keep-current rule. Read when adding/altering user-facing behavior.
 
 ## Commands
@@ -44,8 +45,7 @@ Apply everywhere — read before editing any module.
 - **Mutations through `History::record`**, never `grid.set` directly. Undo cap `MAX_UNDO = 200`. New stroke clears redo.
 - **Async file dialogs only.** Sync `rfd::FileDialog` blocks winit on macOS (beachball). Go through `PendingDialog`. Never reintroduce sync `rfd::FileDialog::*` in egui draw code.
 - **`p.y >= 0`** — writes below floor silently refused at `VoxelGrid::set`.
-- **Design tokens are mandatory.** Every spacing, padding, radius, font size, icon size, swatch size, stroke width, fixed widget size, container width/height must resolve to `src/ui/tokens.rs` — not an inline literal. Add a token if none fits. Colors live in `Theme` (`theme.rs`).
-- **Prefer widget helpers** in `src/ui/widgets.rs` (`section`, `modal_window`, `tool_button`, etc.) over hand-rolling egui windows / hlines.
+- **Follow `DESIGN.md`.** Every size resolves to a `src/ui/tokens.rs` token and every color to a `Theme` field — no inline literals; add a token if none fits. Build from `src/ui/widgets.rs` helpers, not hand-rolled egui windows or hlines.
 - **No `eprintln!` for user-facing I/O errors.** Use `Toasts` — terminal output is invisible in packaged apps. Internal diagnostics (dropped-voxel counts) can still go to stderr.
 - **`Preferences` field changes:** every field after `theme` is `#[serde(default)]`. New fields need a default provider or older `preferences.ron` becomes unparseable and reverts to `Default`.
 - **App-level write paths:** `NewProject.apply` clears the grid (don't poke `VoxelGrid` from UI). `Palettes` mutations must call `io::palettes::save(...)` — no autosave.
