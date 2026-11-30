@@ -7,7 +7,7 @@
 //! canvas/shot `space_color_swatch`es funnel through — so every editable
 //! picker honours `Preferences.color_space`.
 
-use crate::theme::Theme;
+use crate::theme::{Theme, rgb32};
 use crate::ui::tokens::{gap, height, radius, size, space, stroke, swatch, width};
 use crate::ui::widgets;
 use bevy_egui::egui;
@@ -182,7 +182,7 @@ pub fn space_color_picker_rgb(
                 let xt = xi as f32 / N as f32;
                 let yt = yi as f32 / N as f32;
                 let rgb = hsb_to_rgb(hue_norm * 360.0, xt * 100.0, (1.0 - yt) * 100.0);
-                let cell = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+                let cell = rgb32(&rgb);
                 let x = egui::emath::lerp(rect.left()..=rect.right(), xt);
                 let y = egui::emath::lerp(rect.top()..=rect.bottom(), yt);
                 mesh.colored_vertex(egui::pos2(x, y), cell);
@@ -210,7 +210,7 @@ pub fn space_color_picker_rgb(
         ui.painter().circle(
             egui::pos2(mx, my),
             size::PICKER_HANDLE / 2.0,
-            egui::Color32::from_rgb(dot[0], dot[1], dot[2]),
+            rgb32(&dot),
             egui::Stroke::new(stroke::ACCENT, egui::Color32::WHITE),
         );
     }
@@ -233,7 +233,7 @@ pub fn space_color_picker_rgb(
         for i in 0..=N {
             let t = i as f32 / N as f32;
             let rgb = hsb_to_rgb(t * 360.0, 100.0, 100.0);
-            let c = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+            let c = rgb32(&rgb);
             let x = egui::emath::lerp(hue_rect.left()..=hue_rect.right(), t);
             mesh.colored_vertex(egui::pos2(x, hue_rect.top()), c);
             mesh.colored_vertex(egui::pos2(x, hue_rect.bottom()), c);
@@ -295,7 +295,7 @@ pub fn space_color_swatch(
     size: egui::Vec2,
     corner_radius: u8,
 ) -> bool {
-    let srgba = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+    let srgba = rgb32(&rgb[..]);
     // Zero button padding + interact-size min so the swatch renders at exactly
     // `size` (egui otherwise inflates an empty Button by its default padding
     // and min interact-size). The inspector's grids do this via `swatch_grid`;

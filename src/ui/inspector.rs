@@ -5,7 +5,7 @@
 use crate::actions::{Action, ActionQueue, ActionState, Origin};
 use crate::plugins::{ParamForms, PluginPanels, Plugins};
 use crate::select::{SelectState, Selection};
-use crate::theme::{Preferences, Theme};
+use crate::theme::{Preferences, Theme, rgb32};
 use crate::tools::{
     CurrentColor, ExtraColors, RecentColors, ShapeOptions, ShapeState, Tool, ToolState,
     apply_swatch_click,
@@ -232,10 +232,6 @@ fn swatch_select(color: Color8, primary: Color8, extras: &ExtraColors) -> widget
     }
 }
 
-fn color32(c: Color8) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255)
-}
-
 /// Hero swatch (opens the picker popup, the only place to edit numerically),
 /// the readout in the active color format, and the recent-colors strip.
 fn color_section(ui: &mut egui::Ui, theme: &Theme, insp: &mut Inspector) {
@@ -271,7 +267,7 @@ fn color_section(ui: &mut egui::Ui, theme: &Theme, insp: &mut Inspector) {
                     let resp = widgets::swatch_cell(
                         ui,
                         theme,
-                        color32(c),
+                        rgb32(&c),
                         [c[0], c[1], c[2]],
                         swatch::RECENT,
                         radius::XS,
@@ -500,7 +496,7 @@ fn palette_grid(
                     theme,
                     base.with(("palette_swatch", si)),
                     rect,
-                    color32(c),
+                    rgb32(&c),
                     [c[0], c[1], c[2]],
                     radius::XS,
                     swatch_select(c, insp.color.0, insp.extras),
@@ -537,7 +533,7 @@ fn palette_grid(
         ui.painter().rect(
             ghost,
             egui::CornerRadius::same(radius::XS),
-            color32(colors[from]),
+            rgb32(&colors[from]),
             egui::Stroke::new(stroke::ACCENT, theme.text),
             egui::StrokeKind::Inside,
         );

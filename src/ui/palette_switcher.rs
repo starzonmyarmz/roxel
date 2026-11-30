@@ -11,7 +11,7 @@ use super::command_palette::fuzzy_match;
 use super::palette::{Palette, PaletteSwitcher};
 use super::search_popover::{self, SearchNav, SearchPopover};
 use super::tokens::{font, radius, size, space, swatch};
-use crate::theme::Theme;
+use crate::theme::{Theme, rgb32};
 use bevy_egui::egui;
 
 /// A row in the rendered list: either a non-selectable group header or a
@@ -181,7 +181,7 @@ fn palette_row(ui: &mut egui::Ui, theme: &Theme, pal: &Palette, selected: bool) 
     let mut x = rect.right() - space::FIELD_PAD_X - count as f32 * step + space::XXS;
     let y = rect.center().y - sh * 0.5;
     for c in pal.colors.iter().take(count) {
-        let col = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], 255);
+        let col = rgb32(c);
         let r = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(sw, sh));
         ui.painter()
             .rect_filled(r, egui::CornerRadius::same(radius::XXS), col);

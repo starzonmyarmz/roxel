@@ -128,6 +128,12 @@ impl Theme {
     }
 }
 
+/// The opaque `Color32` for the first three bytes of a stored sRGB color
+/// (`[u8; 3]` or a `Color8`, whose alpha is ignored).
+pub fn rgb32(c: &[u8]) -> egui::Color32 {
+    egui::Color32::from_rgb(c[0], c[1], c[2])
+}
+
 /// Opaque blend of `fg` over `bg` at `alpha` (0–255). Tints and washes use
 /// this instead of a translucent fill, which greys out over dark panels.
 pub fn mix(fg: egui::Color32, bg: egui::Color32, alpha: u8) -> egui::Color32 {
@@ -702,6 +708,12 @@ mod tests {
         let s = ron::ser::to_string(&prefs).expect("serialize");
         let parsed: Preferences = ron::from_str(&s).expect("parse");
         assert_eq!(parsed.last_shape, ShapePrimitive::Ellipse);
+    }
+
+    #[test]
+    fn rgb32_is_opaque_and_ignores_stored_alpha() {
+        assert_eq!(rgb32(&[10, 20, 30]), egui::Color32::from_rgb(10, 20, 30));
+        assert_eq!(rgb32(&[10, 20, 30, 0]), egui::Color32::from_rgb(10, 20, 30));
     }
 
     #[test]
