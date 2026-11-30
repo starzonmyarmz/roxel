@@ -16,10 +16,10 @@ use bevy_egui::{EguiContexts, egui};
 
 use crate::camera::ViewportRect;
 use crate::gizmo::GizmoRect;
-use crate::theme::{Preferences, PreferencesWindow, Theme, save_preferences};
+use crate::theme::{Preferences, Theme, save_preferences};
+use crate::ui::ModalActive;
 use crate::ui::icons;
 use crate::ui::tokens::{alpha, font, gap, height, icon, pad, radius, size, space, width};
-use crate::ui::{CommandPalette, UnsavedGuard};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum AnchorId {
@@ -171,16 +171,6 @@ fn card_position(
     egui::pos2(min_x, min_y)
 }
 
-/// Returns true when a blocking modal/palette is open and the tour should
-/// pause without losing state.
-fn modal_blocks_tour(
-    prefs_window: &PreferencesWindow,
-    guard: &UnsavedGuard,
-    cmd_palette: &CommandPalette,
-) -> bool {
-    prefs_window.open || guard.confirming.is_some() || cmd_palette.open
-}
-
 fn hero_icon(anchor: AnchorId) -> egui::ImageSource<'static> {
     match anchor {
         AnchorId::Viewport => icons::square(),
@@ -197,20 +187,13 @@ pub struct TourAnchors<'w> {
     gizmo: Res<'w, GizmoRect>,
 }
 
-#[derive(SystemParam)]
-pub struct TourModals<'w> {
-    prefs_window: Res<'w, PreferencesWindow>,
-    guard: Res<'w, UnsavedGuard>,
-    cmd_palette: Res<'w, CommandPalette>,
-}
-
 pub fn onboarding_overlay_system(
     mut contexts: EguiContexts,
     mut onboarding: ResMut<Onboarding>,
     anchor_params: TourAnchors,
     theme: Res<Theme>,
     mut prefs: ResMut<Preferences>,
-    modals: TourModals,
+    modal: Res<ModalActive>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
     onboarding.anchors_ready = true;
@@ -223,10 +206,7 @@ pub fn onboarding_overlay_system(
         onboarding.pending_persist = false;
     }
 
-    if !onboarding.active {
-        return;
-    }
-    if modal_blocks_tour(&modals.prefs_window, &modals.guard, &modals.cmd_palette) {
+    if !onboarding.active || modal.0 {
         return;
     }
 
@@ -408,8 +388,7 @@ pub fn onboarding_overlay_system(
 pub fn onboarding_autostart_system(
     mut onboarding: ResMut<Onboarding>,
     prefs: Res<Preferences>,
-    prefs_window: Res<PreferencesWindow>,
-    guard: Res<UnsavedGuard>,
+    modal: Res<ModalActive>,
 ) {
     if onboarding.autostart_fired {
         return;
@@ -418,10 +397,7 @@ pub fn onboarding_autostart_system(
         return;
     }
     onboarding.autostart_fired = true;
-    if prefs.onboarding_seen {
-        return;
-    }
-    if prefs_window.open || guard.confirming.is_some() {
+    if prefs.onboarding_seen || modal.0 {
         return;
     }
     onboarding.start();

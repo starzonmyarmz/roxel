@@ -24,6 +24,7 @@ Add bullets under `## [Unreleased]`, grouped as Added, Changed, Fixed or Removed
 - Buttons no longer shrink when you hover or click them.
 - The fade at the top and bottom of scrolling lists is the dialog's color instead of grey, and the shortcuts sheet's scrollbar no longer runs across its dividers.
 - The brush and shape previews no longer flicker where they touch an existing voxel.
+- The onboarding tour now pauses behind every dialog, including About, Keyboard Shortcuts, Export Shot, plugin settings and the palette switcher, instead of drawing on top of them.
 - `rox apply` `Line` ops now pick the same voxels as a Shift+click line in the app. Some diagonal lines land on slightly different cells than before.
 
 ## [1.5.0] - 2026-11-25

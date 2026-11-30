@@ -46,7 +46,8 @@ use roxel::history::History;
 
 /// `true` on any frame a modal/palette is open. Set by `ui_system`, read by
 /// `gizmo::update_gizmo_viewport` to deactivate the orientation cube — its
-/// camera composites after egui, so the modal scrim can't cover it otherwise.
+/// camera composites after egui, so the modal scrim can't cover it otherwise —
+/// and by the onboarding tour, which pauses under any modal.
 #[derive(Resource, Default)]
 pub struct ModalActive(pub bool);
 
