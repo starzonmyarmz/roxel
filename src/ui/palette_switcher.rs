@@ -153,18 +153,8 @@ fn header_row(ui: &mut egui::Ui, theme: &Theme, label: &str) {
 }
 
 fn palette_row(ui: &mut egui::Ui, theme: &Theme, pal: &Palette, selected: bool) -> bool {
-    let row_h = size::CMD_PALETTE_ROW;
-    let full = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(full, row_h), egui::Sense::click());
-    let bg = if selected {
-        theme.surface_hover
-    } else if resp.hovered() {
-        theme.surface
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(radius::SM), bg);
+    let (rect, resp) = search_popover::row(ui, theme, selected, true);
+    let full = rect.width();
 
     // Name (left).
     let name_galley = ui.painter().layout_no_wrap(
