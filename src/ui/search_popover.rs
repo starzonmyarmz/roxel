@@ -3,7 +3,7 @@
 //! keeps focus, divider, hidden-scrollbar result list (or an empty-state
 //! hint), divider, and the ↑↓ / ↵ / Esc footer.
 
-use super::tokens::{font, gap, height, icon, pad, radius, space, width};
+use super::tokens::{font, gap, height, icon, pad, radius, size, space, width};
 use super::{icons, widgets};
 use crate::theme::Theme;
 use bevy_egui::egui;
@@ -139,6 +139,34 @@ fn search_field(
         .inner
 }
 
+/// One full-width result row: allocates it and paints the selected or hover
+/// background. A disabled row doesn't light up on hover.
+pub fn row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    selected: bool,
+    enabled: bool,
+) -> (egui::Rect, egui::Response) {
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), size::CMD_PALETTE_ROW),
+        egui::Sense::click(),
+    );
+    let fill = row_fill(theme, selected, resp.hovered() && enabled);
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(radius::SM), fill);
+    (rect, resp)
+}
+
+fn row_fill(theme: &Theme, selected: bool, hovered: bool) -> egui::Color32 {
+    if selected {
+        theme.surface_hover
+    } else if hovered {
+        theme.surface
+    } else {
+        egui::Color32::TRANSPARENT
+    }
+}
+
 fn footer_hint(ui: &mut egui::Ui, theme: &Theme, enter_label: &str) {
     let chip_color = theme.text;
     let label_color = theme.text_dim;
@@ -208,6 +236,14 @@ mod tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         }
+    }
+
+    #[test]
+    fn row_fill_prefers_selection_over_hover() {
+        let theme = Theme::dark();
+        assert_eq!(row_fill(&theme, true, true), theme.surface_hover);
+        assert_eq!(row_fill(&theme, false, true), theme.surface);
+        assert_eq!(row_fill(&theme, false, false), egui::Color32::TRANSPARENT);
     }
 
     #[test]

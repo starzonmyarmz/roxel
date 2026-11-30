@@ -13,7 +13,7 @@ This file says how to use them. Implementation notes (draw order, scheduling, wh
 ## Principles
 
 1. **The model is the hero.** Chrome is quiet and neutral so voxel colors read true. No tinted canvas, no saturated panels, no decoration.
-2. **One accent.** The brand coral marks *the* active or primary thing — selected tool, primary button, checked item, focus. Never use it for decoration or for two competing things in one view.
+2. **One accent.** The brand coral marks *the* active or primary thing — selected tool, primary button, checked checkbox, focus. Never use it for decoration or for two competing things in one view. Choices (segmented controls) and sliders are neutral, so a settings dialog shows little or no coral.
 3. **Tokens, not numbers.** No inline size or color literal in UI code. If no token fits, add one with a semantic name.
 4. **Helpers, not hand-rolling.** Reach for `widgets.rs` first. The second time you hand-build something, promote it.
 5. **Icons, not glyphs.** Buttons show Lucide icons only — never Unicode symbols or emoji.
@@ -44,9 +44,10 @@ The accent is the logo's `#E9603C` (`assets/icons/roxel.svg`): lifted for dark b
 **Derived colors** come from `Theme`, never a new literal:
 
 - `Theme::hover_fill()` — the one hover fill for transparent-resting buttons (tool rail, icon buttons, shape options).
+- `Theme::accent_hover()` — hovered primary button: the accent blended toward `text` by `alpha::ACCENT_HOVER`.
 - `theme::mix(fg, bg, alpha)` — the opaque blend for tints and washes. A translucent fill turns grey over dark panels, so blend instead: the selected-tool wash is `mix(accent, panel, alpha::ACCENT_WASH)`, toast cards `mix(status, panel, alpha::STATUS_TINT)`.
 
-**Opacity** is a token too: `tokens::alpha` (0–255; `alpha::unit` for Bevy's 0–1). Pick by intent: `SCRIM`, `DRAG_SHADOW`, `OVERLAY_BUTTON`(`_HOVER`), `SHEEN`, `VIGNETTE_*`, `GHOST`, `PREVIEW_OUTLINE`, `MIRROR_PLANE`.
+**Opacity** is a token too: `tokens::alpha` (0–255; `alpha::unit` for Bevy's 0–1). Pick by intent: `SCRIM`, `ACCENT_WASH`, `ACCENT_HOVER`, `DRAG_SHADOW`, `OVERLAY_BUTTON`(`_HOVER`), `SHEEN`, `VIGNETTE_*`, `GHOST`, `PREVIEW_OUTLINE`, `MIRROR_PLANE`.
 
 **Status colors** are for status only. Don't use `error` red for a destructive button's resting state; a destructive action is confirmed through `confirm_dialog` instead.
 
@@ -68,16 +69,16 @@ The viewport doesn't use the UI palette:
 
 | Use | Token | Family |
 | --- | --- | --- |
-| Captions, hints, key chips | `font::SMALL` (12) | Inter Medium |
-| Body, buttons, list rows | `font::BODY` (14) | Inter Medium |
-| Readouts: hex, coordinates, counts | `font::BODY` (14) | System monospace |
-| Inspector section titles | `font::SECTION` (12) | Inter SemiBold, `text_muted` |
-| Modal headings | `font::HEADING` (16) | Inter SemiBold |
+| Captions, hints, key chips | `font::SMALL` (12) | Geist Medium |
+| Body, buttons, list rows | `font::BODY` (14) | Geist Medium |
+| Readouts: hex, coordinates, counts | `font::BODY` (14) | Geist Mono Medium |
+| Inspector section titles | `font::SECTION` (12) | Geist SemiBold, `text_muted` |
+| Modal headings | `font::HEADING` (16) | Geist SemiBold |
 
-- **Inter Medium** is the proportional face; **Inter SemiBold** is the only "bold". Both are embedded.
-- **Monospace is the system font** (Monaco/SF Mono, Consolas, DejaVu/Ubuntu/Liberation Mono), not embedded. It lacks ⌘⌥⇧ — draw modifiers as icons via `KeySeg`, never as text.
+- **One family, Geist.** Geist Medium is the proportional face, Geist SemiBold the only "bold", Geist Mono Medium the monospace. All three are embedded (`assets/`, OFL in `assets/Geist-OFL.txt`), so every platform renders the same. The docs site uses the same family.
+- Geist Mono lacks ⌘⌥⇧: draw modifiers as icons via `KeySeg`, never as text.
 - **No size below 12.** A token test enforces it.
-- For emphasis, switch to `FontFamily::Name(INTER_SEMIBOLD_FAMILY)`. Don't use `.strong()` — it fakes bold with an extra stroke.
+- For emphasis, switch to `FontFamily::Name(SEMIBOLD_FAMILY)`. Don't use `.strong()` — it fakes bold with an extra stroke.
 - Use the egui text styles (`Body`, `Button`, `Small`, `Monospace`, `Heading`) that `apply_egui_style` maps to these tokens before building a `FontId` by hand.
 
 ### Copy
@@ -95,19 +96,19 @@ The viewport doesn't use the UI palette:
 | --- | --- | --- |
 | Scalar gaps | `space` | `ui.add_space(...)`: `XS` 4, `SM` 8, `MD` 12, `LG` 16 |
 | Item spacing | `gap` | `item_spacing` overrides: `TIGHT` 4×4 (swatch grids), `DEFAULT` 8×8 |
-| Button padding | `pad` | `button_padding` overrides by control: `BUTTON` (chips), `DIALOG`, `MENU`, `MODAL`, `SEARCH`, `TOAST`… |
+| Button padding | `pad` | `button_padding` overrides by control: `SEGMENT` (segmented controls), `DIALOG`, `MENU`, `MODAL`, `SEARCH`, `TOAST`… |
 | Fixed sizes | `size`, `width`, `height` | Controls and containers with a fixed dimension |
 
 Layout landmarks:
 
-- **Inspector**: left panel, `width::SIDE_PANEL` (244) default, resizable to `SIDE_PANEL_MAX`. Content inset `space::PANEL_INSET`. Sections are flat: SemiBold title → content → full-width hairline divider. No cards, no collapsing.
+- **Inspector**: left panel, `width::SIDE_PANEL` (244) default, resizable to `SIDE_PANEL_MAX`. Content inset `space::PANEL_INSET`. Sections are flat: SemiBold title → content → full-width hairline divider. No cards, no collapsing. Order is what you reach for: Color (a `swatch::WELL` color well beside its readout, recent colors under it), Palette, then contextual sections; document facts (File, Size, Voxels, Zoom) sit in a footer pinned to the panel bottom.
 - **Floating surfaces** (tool island right-center, menu pill top-center on Win/Linux, toasts bottom-center) sit `space::FLOAT_GAP` (16) in from the canvas edge.
 - **Modals** are centered, framed by `widgets::modal_frame`, with a fixed `width::MODAL_*` per modal. Search popovers sit `space::POPOVER_TOP` below the window top.
 - **macOS** reserves `height::MAC_TITLEBAR_GUTTER` at the top of the inspector for the traffic lights.
 
 ### Radius
 
-Radii are `u8`, even, and strictly increasing: `XXS` 2 → `XS` 4 (swatches) → `SM` 6 (buttons, rows) → `MD` 8 (menus, popups, hero swatch) → `LG` 12 (modals) → `PILL` 18 (floating pill, tool island).
+Radii are `u8`, even, and strictly increasing: `XXS` 2 → `XS` 4 (swatches) → `SM` 6 (buttons, rows) → `MD` 8 (menus, popups) → `LG` 12 (modals) → `PILL` 18 (floating pill, tool island).
 
 **Nesting rule:** a child's radius is the parent's radius minus the padding between them, rounded to a token. Children directly inside a pill use `radius::INSIDE_PILL` (= `MD`) so corners read concentric.
 
@@ -140,12 +141,17 @@ Use these instead of raw egui:
 | --- | --- |
 | Inspector section | `section`, or `section_header_action` + `section_divider` for a header action |
 | Labeled settings row | `prefs_row` |
-| Modal / confirm | `modal_window`, `confirm_dialog` (one accent button answers Enter, Esc cancels) |
+| Modal / confirm | `modal_window` (centered title, close button), `confirm_dialog` (one accent button answers Enter, Esc cancels) |
+| Modal button row | `dialog_footer` |
+| Last section of a modal | `last_section` (no closing divider) |
+| Scrolling list in a modal | `modal_scroll` (scrollbar and fades in the margin, dividers inset) |
+| Checkbox | `checkbox` |
+| Slider | `slider` |
+| Pick one of a few options | `segmented` (not radio buttons or toggle chips); `color_picker::auto_or_custom_color` for an "Auto / Custom" color |
 | Tool rail button | `tool_button` / `rail_button` |
 | Icon button | `icon_only_button` |
 | Dropdown | `select_dropdown` |
 | Text button in a dialog | `dialog_button` (primary = accent) |
-| Toggle chip | `chip_button` |
 | Color swatch | `swatch_cell` / `swatch_cell_at` + `color_tooltip`, editable via `space_color_swatch` |
 | Divider | `section`, `hline_at`, `vertical_rule` |
 | Shortcut chips | `KeySeg`, `chord_segs`, `paint_key_segs`, `key_row` |
@@ -162,10 +168,16 @@ Never call `egui::Window::new` or paint a raw line for a divider.
 | Rest | `surface` | transparent, `text` icon |
 | Hover | `surface_hover` | `Theme::hover_fill()` |
 | Pressed / primary | `accent` fill, `on_accent` text | — |
-| Selected | `accent` fill | opaque accent wash, `accent` icon; doesn't change on hover |
+| Selected | raised `Theme::segment_fill` segment, hairline border, `text` (segmented control) | opaque accent wash, `accent` icon; doesn't change on hover |
 | Disabled | egui's dimmed rendering; keep the control visible and in place | same |
 
-Layout must not shift between states: no size change on hover or selection, and controls that are sometimes no-ops stay rendered rather than appearing and disappearing.
+Layout must not shift between states: no size change on hover or selection, and controls that are sometimes no-ops stay rendered rather than appearing and disappearing. egui insets a button's content by its state's stroke width, so every state of a control uses the same stroke width (`apply_egui_style` and `filled_button` do).
+
+Hovered accent buttons use `Theme::accent_hover()`. Unselected segments read `text_dim` and brighten to `text` on hover. Sliders are neutral: `text_dim` fill, `segment_fill` knob.
+
+Every color swatch has a hairline `border` outline so colors near the panel color stay visible.
+
+Never use stock `ui.checkbox`, `ui.radio` or `egui::Slider`: they don't follow these states.
 
 ### Colors in the UI
 

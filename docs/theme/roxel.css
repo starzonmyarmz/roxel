@@ -1,5 +1,5 @@
 :root {
-    --mono-font: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --mono-font: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
     --content-max-width: 780px;
     --radius-xs: 4px;
     --radius-sm: 6px;
@@ -129,7 +129,7 @@ html:not(.js) {
 }
 
 html {
-    font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
     font-feature-settings: "cv11", "ss01";
 }
 

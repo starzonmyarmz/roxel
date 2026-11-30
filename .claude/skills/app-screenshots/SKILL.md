@@ -78,6 +78,11 @@ ROXEL_CAPTURE=1 target/release/Roxel scene.rox --capture out.png --yaw 45 --pitc
 | `--focus fx,fy,fz` | Detail shot on a fraction of the bounding box (y up from the floor) |
 | `--focus-voxel x,y,z` | Detail shot on a voxel |
 | `--zoom <n>` | Detail zoom, default 2 (radius ÷ n) |
+| `--open <surface>` | Open `preferences`, `shortcuts`, `about`, `commands`, `palettes`, `shot` or `quit-confirm` before the capture |
+| `--hover x,y` | Park the egui pointer at window points, to see hover states |
+| `--scroll <dy>` | Scroll by `dy` points under `--hover` (e.g. a mid-list shortcuts sheet) |
+
+Use `--open`/`--hover` to check UI changes yourself, in both themes, before handing them over.
 
 Pitch near 80 or more, or straight at a face with no yaw offset, flattens
 the model into an elevation. Keep some yaw off-axis.

@@ -96,7 +96,6 @@ pub fn spawn_brush_preview(
         base_color: Color::WHITE.with_alpha(alpha::unit(alpha::GHOST)),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
-        cull_mode: None,
         ..default()
     });
     commands.spawn((

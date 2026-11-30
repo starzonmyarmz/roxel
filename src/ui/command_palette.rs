@@ -1,7 +1,7 @@
 use crate::actions::{Action, ActionState, Category, Chord, Platform};
 use crate::theme::Theme;
 use crate::ui::search_popover::{self, SearchNav, SearchPopover};
-use crate::ui::tokens::{font, radius, size, space, width};
+use crate::ui::tokens::{font, space, width};
 use crate::ui::widgets;
 use bevy::prelude::*;
 use bevy_egui::egui;
@@ -258,18 +258,7 @@ fn next_enabled(catalog: &[CatalogEntry], order: &[usize], current: usize, step:
 }
 
 fn draw_row(ui: &mut egui::Ui, theme: &Theme, entry: &CatalogEntry, selected: bool) -> bool {
-    let row_h = size::CMD_PALETTE_ROW;
-    let full = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(full, row_h), egui::Sense::click());
-    let bg = if selected {
-        theme.surface_hover
-    } else if resp.hovered() && entry.enabled {
-        theme.surface
-    } else {
-        egui::Color32::TRANSPARENT
-    };
-    ui.painter()
-        .rect_filled(rect, egui::CornerRadius::same(radius::SM), bg);
+    let (rect, resp) = search_popover::row(ui, theme, selected, entry.enabled);
 
     let text_color = if entry.enabled {
         theme.text

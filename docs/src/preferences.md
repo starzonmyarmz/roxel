@@ -8,7 +8,7 @@ Choose **Light**, **Dark**, or **System** (follows your OS setting).
 
 ## UI scale
 
-**Preferences → Appearance → UI scale** sizes the interface from 80% to 150%: panels, menus, dialogs and text. The 3D canvas isn't scaled.
+**Preferences → Appearance → UI Scale** sizes the interface from 80% to 150%: panels, menus, dialogs and text. The 3D canvas isn't scaled.
 
 ## Reduce motion
 
@@ -16,9 +16,9 @@ Choose **Light**, **Dark**, or **System** (follows your OS setting).
 
 ## Canvas color
 
-**Preferences → Canvas → Background** sets the viewport background: **Match theme**, or **Custom** with a color you pick.
+**Preferences → Canvas → Background** sets the viewport background: **Match Theme**, or **Custom** with a color you pick.
 
-On Windows and Linux, **Preferences → Visibility → Show floating menu bar** hides the menu pill at the top of the window. Its menus are still in the command palette.
+On Windows and Linux, **Preferences → Visibility → Menu Bar → Show floating menu bar** hides the menu pill at the top of the window. Its menus are still in the command palette.
 
 ## Floor grid and origin axes
 
@@ -44,7 +44,7 @@ The check is one HTTPS request to GitHub's public API (`api.github.com/repos/sta
 
 It sends no account, device ID, usage data or anything about your projects. GitHub's [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) covers what GitHub logs.
 
-To turn it off, uncheck **Preferences → Updates → Check for updates on launch**. You can still check by hand from **Roxel → Check for Updates…** on macOS, **Help → Check for Updates…** on Windows/Linux, or the command palette.
+To turn it off, uncheck **Preferences → Updates → Launch → Check for updates**. You can still check by hand from **Roxel → Check for Updates…** on macOS, **Help → Check for Updates…** on Windows/Linux, or the command palette.
 
 ## Focus mode
 

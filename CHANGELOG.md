@@ -13,6 +13,17 @@ Add bullets under `## [Unreleased]`, grouped as Added, Changed, Fixed or Removed
 ### Changed
 
 - The origin axes now use the same red, green and blue as the orientation cube, and shape previews are slightly more opaque, matching brush previews.
+- Dialogs got a calmer, cleaner look: centered titles, segmented controls instead of radio buttons, real checkboxes and sliders, and smaller buttons that show a hover state. Confirm dialogs put Don’t Save on the left, away from Save.
+- Roxel now uses the Geist typeface throughout, with Geist Mono for color codes, sizes and shortcuts.
+- The inspector starts with your color and palette; file details moved to the bottom of the panel. The current color is a compact swatch beside its code.
+- Light swatches no longer fade into the panel, and the floor grid is drawn as quiet dots at any zoom.
+- Interface corners and edges are smooth instead of jagged.
+
+### Fixed
+
+- Buttons no longer shrink when you hover or click them.
+- The fade at the top and bottom of scrolling lists is the dialog's color instead of grey, and the shortcuts sheet's scrollbar no longer runs across its dividers.
+- The brush and shape previews no longer flicker where they touch an existing voxel.
 
 ## [1.5.0] - 2026-11-25
 

@@ -1,23 +1,31 @@
 @font-face {
-    font-family: "Inter";
+    font-family: "Geist";
     font-style: normal;
     font-weight: 400;
     font-display: swap;
-    src: url("{{ resource "fonts/Inter-Regular.woff2" }}") format("woff2");
+    src: url("{{ resource "fonts/Geist-Regular.woff2" }}") format("woff2");
 }
 
 @font-face {
-    font-family: "Inter";
+    font-family: "Geist";
     font-style: normal;
     font-weight: 500;
     font-display: swap;
-    src: url("{{ resource "fonts/Inter-Medium.woff2" }}") format("woff2");
+    src: url("{{ resource "fonts/Geist-Medium.woff2" }}") format("woff2");
 }
 
 @font-face {
-    font-family: "Inter";
+    font-family: "Geist";
     font-style: normal;
     font-weight: 600;
     font-display: swap;
-    src: url("{{ resource "fonts/Inter-SemiBold.woff2" }}") format("woff2");
+    src: url("{{ resource "fonts/Geist-SemiBold.woff2" }}") format("woff2");
+}
+
+@font-face {
+    font-family: "Geist Mono";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("{{ resource "fonts/GeistMono-Regular.woff2" }}") format("woff2");
 }

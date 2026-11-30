@@ -7,7 +7,7 @@ use bevy_egui::egui;
 
 use crate::actions::{Action, Category, Platform};
 use crate::theme::Theme;
-use crate::ui::tokens::{height, space, width};
+use crate::ui::tokens::{height, width};
 use crate::ui::widgets::{self, KeySeg};
 
 #[derive(Resource, Default)]
@@ -112,31 +112,37 @@ pub fn shortcut_groups(platform: Platform) -> Vec<ShortcutGroup> {
 pub fn draw(ctx: &egui::Context, theme: &Theme) -> bool {
     let mut open = true;
     let mut close = false;
-    widgets::modal_window(theme, "Keyboard Shortcuts", &mut open).show(ctx, |ui| {
-        ui.set_width(width::MODAL_SHORTCUTS);
-        egui::ScrollArea::vertical()
-            .max_height(height::MODAL_SHORTCUTS_MAX)
-            .show(ui, |ui| {
-                let gutter = egui::Frame::default().inner_margin(egui::Margin {
-                    right: space::PANEL_INSET as i8,
-                    ..egui::Margin::ZERO
-                });
-                gutter.show(ui, |ui| {
-                    for group in shortcut_groups(Platform::CURRENT) {
-                        widgets::section(ui, theme, group.title, |ui| {
-                            for (keys, label) in &group.rows {
-                                widgets::key_row(ui, theme, label, keys);
-                            }
-                        });
+    widgets::modal_window(
+        ctx,
+        theme,
+        "Keyboard Shortcuts",
+        width::MODAL_SHORTCUTS,
+        &mut open,
+        |ui| {
+            widgets::modal_scroll(ui, height::MODAL_SHORTCUTS_MAX, |ui| {
+                let groups = shortcut_groups(Platform::CURRENT);
+                let last = groups.len().saturating_sub(1);
+                for (i, group) in groups.iter().enumerate() {
+                    let rows = |ui: &mut egui::Ui| {
+                        for (keys, label) in &group.rows {
+                            widgets::key_row(ui, theme, label, keys);
+                        }
+                    };
+                    if i == last {
+                        widgets::last_section(ui, theme, group.title, rows);
+                    } else {
+                        widgets::section(ui, theme, group.title, rows);
                     }
-                });
+                }
             });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::dialog_button(ui, theme, "Close", true).clicked() {
-                close = true;
-            }
-        });
-    });
+            widgets::section_divider(ui, theme);
+            widgets::dialog_footer(ui, |ui| {
+                if widgets::dialog_button(ui, theme, "Close", true).clicked() {
+                    close = true;
+                }
+            });
+        },
+    );
     let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     close || esc || !open
 }

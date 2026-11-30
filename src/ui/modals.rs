@@ -11,10 +11,11 @@ use crate::theme::{
 };
 use crate::ui::color_picker;
 use crate::ui::dialogs::{self, ConfirmChoice, DialogResult, GuardedAction, PendingDialog};
+use crate::ui::icons;
 use crate::ui::palette::{
     self, DiscardConfirm, PaletteChoice, PaletteRenameState, Palettes, WorkingPalette,
 };
-use crate::ui::tokens::{font, radius, size, space, swatch, width};
+use crate::ui::tokens::{font, icon, radius, space, swatch, width};
 use crate::ui::widgets;
 use bevy_egui::egui;
 use roxel::io;
@@ -40,74 +41,71 @@ pub fn draw_preferences(
 ) {
     let before = prefs.clone();
     let mut open_flag = true;
-    widgets::modal_window(theme, "Preferences", &mut open_flag).show(ctx, |ui| {
-        ui.set_min_width(width::MODAL_PREFS);
-        widgets::section(ui, theme, "Appearance", |ui| {
-            widgets::prefs_row(ui, theme, "Theme", |ui| {
-                widgets::chip_button(ui, theme, &mut prefs.theme, ThemePref::System, "System");
-                widgets::chip_button(ui, theme, &mut prefs.theme, ThemePref::Light, "Light");
-                widgets::chip_button(ui, theme, &mut prefs.theme, ThemePref::Dark, "Dark");
+    widgets::modal_window(
+        ctx,
+        theme,
+        "Preferences",
+        width::MODAL_PREFS,
+        &mut open_flag,
+        |ui| {
+            widgets::section(ui, theme, "Appearance", |ui| {
+                widgets::prefs_row(ui, theme, "Theme", |ui| {
+                    widgets::segmented(
+                        ui,
+                        theme,
+                        &mut prefs.theme,
+                        &[
+                            (ThemePref::System, "System"),
+                            (ThemePref::Light, "Light"),
+                            (ThemePref::Dark, "Dark"),
+                        ],
+                    );
+                });
+                widgets::prefs_row(ui, theme, "UI Scale", |ui| {
+                    widgets::segmented(ui, theme, &mut prefs.ui_scale, &UI_SCALE_LABELS);
+                });
+                widgets::prefs_row(ui, theme, "Motion", |ui| {
+                    widgets::checkbox(ui, theme, &mut prefs.reduce_motion, "Reduce motion");
+                });
             });
-            widgets::prefs_row(ui, theme, "UI scale", |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (scale, label) in UI_SCALE_LABELS {
-                        widgets::chip_button(ui, theme, &mut prefs.ui_scale, scale, label);
+
+            let color_space = prefs.color_space;
+            widgets::section(ui, theme, "Canvas", |ui| {
+                widgets::prefs_row(ui, theme, "Background", |ui| {
+                    let mut bg = prefs.canvas_bg.custom();
+                    if color_picker::auto_or_custom_color(
+                        ui,
+                        theme,
+                        &mut bg,
+                        canvas_match_color(theme.mode),
+                        ["Match Theme", "Custom"],
+                        color_space,
+                    ) {
+                        prefs.canvas_bg = CanvasBgPref::from_custom(bg);
                     }
                 });
             });
-            widgets::prefs_row(ui, theme, "Motion", |ui| {
-                ui.checkbox(&mut prefs.reduce_motion, "Reduce motion");
-            });
-        });
 
-        let color_space = prefs.color_space;
-        widgets::section(ui, theme, "Canvas", |ui| {
-            let mut is_custom = matches!(prefs.canvas_bg, CanvasBgPref::Custom(_));
-            widgets::prefs_row(ui, theme, "Background", |ui| {
-                if ui.radio(!is_custom, "Match theme").clicked() {
-                    prefs.canvas_bg = CanvasBgPref::MatchTheme;
-                    is_custom = false;
-                }
-                if ui.radio(is_custom, "Custom").clicked() {
-                    let seed = match prefs.canvas_bg {
-                        CanvasBgPref::Custom(rgb) => rgb,
-                        CanvasBgPref::MatchTheme => canvas_match_color(theme.mode),
-                    };
-                    prefs.canvas_bg = CanvasBgPref::Custom(seed);
-                }
-            });
-            if let CanvasBgPref::Custom(ref mut rgb) = prefs.canvas_bg {
-                ui.add_space(space::XS);
-                ui.horizontal(|ui| {
-                    ui.add_space(space::PREFS_INDENT);
-                    color_picker::space_color_swatch(
+            // The floating-menu-bar toggle can't live in the menu it would hide.
+            #[cfg(not(target_os = "macos"))]
+            widgets::section(ui, theme, "Visibility", |ui| {
+                widgets::prefs_row(ui, theme, "Menu Bar", |ui| {
+                    widgets::checkbox(
                         ui,
                         theme,
-                        rgb,
-                        color_space,
-                        swatch::PREVIEW,
-                        radius::XS,
+                        &mut prefs.show_floating_menu_bar,
+                        "Show floating menu bar",
                     );
-                    widgets::hex_label(ui, theme, *rgb, true);
                 });
-            }
-        });
+            });
 
-        // Floor grid + origin axes moved to the View menu (native menu on macOS,
-        // the floating menu pill on Win/Linux). The floating-menu-bar toggle must
-        // stay here — it can't live in the menu it would hide.
-        #[cfg(not(target_os = "macos"))]
-        widgets::section(ui, theme, "Visibility", |ui| {
-            ui.checkbox(&mut prefs.show_floating_menu_bar, "Show floating menu bar");
-        });
-        // Color-space format moved to the View menu (native menu on macOS, the
-        // floating menu pill on Win/Linux) — it's a per-view readout choice, not
-        // an app preference, so it no longer earns a Preferences row.
-
-        widgets::section(ui, theme, "Updates", |ui| {
-            ui.checkbox(&mut prefs.auto_update_check, "Check for updates on launch");
-        });
-    });
+            widgets::last_section(ui, theme, "Updates", |ui| {
+                widgets::prefs_row(ui, theme, "Launch", |ui| {
+                    widgets::checkbox(ui, theme, &mut prefs.auto_update_check, "Check for updates");
+                });
+            });
+        },
+    );
     let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     if !open_flag || esc {
         prefs_window.open = false;
@@ -121,11 +119,11 @@ pub fn draw_preferences(
 fn unsaved_copy(action: &GuardedAction, doc_name: &str) -> (&'static str, String) {
     match action {
         GuardedAction::New => (
-            "New project",
+            "New Project",
             format!("Save changes to “{doc_name}” before starting a new project?"),
         ),
         GuardedAction::Open(_) => (
-            "Open project",
+            "Open Project",
             format!("Save changes to “{doc_name}” before opening another project?"),
         ),
         GuardedAction::Quit => (
@@ -188,12 +186,12 @@ pub fn draw_discard(
     let choice = widgets::confirm_dialog(
         ctx,
         theme,
-        "Discard edits?",
+        "Discard Edits?",
         &format!("“{name}” has unsaved swatches. Save them as a new palette, or discard?"),
         &[
             ("Cancel", DiscardChoice::Cancel),
             ("Discard", DiscardChoice::Discard),
-            ("Save as new", DiscardChoice::SaveAsNew),
+            ("Save as New", DiscardChoice::SaveAsNew),
         ],
         DiscardChoice::SaveAsNew,
         DiscardChoice::Cancel,
@@ -223,7 +221,7 @@ pub fn draw_delete_palette(ctx: &egui::Context, theme: &Theme, name: &str) -> Op
     widgets::confirm_dialog(
         ctx,
         theme,
-        "Delete palette?",
+        "Delete Palette?",
         &format!("Delete “{name}”? This can’t be undone."),
         &[("Delete", true), ("Cancel", false)],
         false,
@@ -236,18 +234,26 @@ pub fn draw_delete_palette(ctx: &egui::Context, theme: &Theme, name: &str) -> Op
 pub fn draw_about(ctx: &egui::Context, theme: &Theme) -> bool {
     let mut open = true;
     let mut close = false;
-    widgets::modal_window(theme, "About Roxel", &mut open).show(ctx, |ui| {
-        ui.set_width(width::MODAL_ABOUT);
-        ui.label(
-            egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
-                .size(font::BODY)
-                .color(theme.text),
-        );
-        widgets::hint_label(ui, theme, crate::menu::COPYRIGHT);
-        ui.add_space(space::SM);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = space::SX;
+    widgets::modal_window(
+        ctx,
+        theme,
+        "About Roxel",
+        width::MODAL_ABOUT,
+        &mut open,
+        |ui| {
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = space::XS;
+                ui.add(egui::Image::new(icons::app_icon()).fit_to_exact_size(icon::hero_square()));
+                ui.add_space(space::SM);
+                ui.label(
+                    egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
+                        .size(font::BODY)
+                        .color(theme.text),
+                );
+                widgets::hint_label(ui, theme, crate::menu::COPYRIGHT);
+            });
+            ui.add_space(space::LG);
+            widgets::dialog_footer(ui, |ui| {
                 if widgets::dialog_button(ui, theme, "Close", true).clicked() {
                     close = true;
                 }
@@ -255,8 +261,8 @@ pub fn draw_about(ctx: &egui::Context, theme: &Theme) -> bool {
                     crate::updater::open_url(crate::actions::CHANGELOG_URL);
                 }
             });
-        });
-    });
+        },
+    );
     let keyed = ctx.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Enter));
     close || keyed || !open
 }
@@ -276,24 +282,29 @@ pub fn draw_plugin_params(
 ) -> Option<bool> {
     let mut open = true;
     let mut chosen = None;
-    widgets::modal_window(theme, title, &mut open).show(ctx, |ui| {
-        ui.set_width(width::MODAL_PLUGIN_PARAMS);
-        for (spec, (_, value)) in specs.iter().zip(values.iter_mut()) {
-            widgets::prefs_row(ui, theme, &spec.label, |ui| {
-                param_field(ui, theme, spec, value, color_space);
+    widgets::modal_window(
+        ctx,
+        theme,
+        title,
+        width::MODAL_PLUGIN_PARAMS,
+        &mut open,
+        |ui| {
+            for (spec, (_, value)) in specs.iter().zip(values.iter_mut()) {
+                widgets::prefs_row(ui, theme, &spec.label, |ui| {
+                    param_field(ui, theme, spec, value, color_space);
+                });
+            }
+            ui.add_space(space::SM);
+            widgets::dialog_footer(ui, |ui| {
+                if widgets::dialog_button(ui, theme, "Run", true).clicked() {
+                    chosen = Some(true);
+                }
+                if widgets::dialog_button(ui, theme, "Cancel", false).clicked() {
+                    chosen = Some(false);
+                }
             });
-        }
-        ui.add_space(space::SM);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = space::SX;
-            if widgets::dialog_button(ui, theme, "Run", true).clicked() {
-                chosen = Some(true);
-            }
-            if widgets::dialog_button(ui, theme, "Cancel", false).clicked() {
-                chosen = Some(false);
-            }
-        });
-    });
+        },
+    );
     if !open {
         return Some(false);
     }
@@ -322,7 +333,7 @@ pub fn param_field(
     match (&spec.kind, value) {
         (ParamKind::Number { min, max, .. }, Param::Number(n)) => match (min, max) {
             (Some(lo), Some(hi)) => {
-                ui.add(egui::Slider::new(n, *lo..=*hi));
+                widgets::slider(ui, theme, n, *lo..=*hi, false, true);
             }
             _ => {
                 let range = min.unwrap_or(f64::NEG_INFINITY)..=max.unwrap_or(f64::INFINITY);
@@ -331,7 +342,7 @@ pub fn param_field(
         },
         (ParamKind::Int { min, max, .. }, Param::Number(n)) => match (min, max) {
             (Some(lo), Some(hi)) => {
-                ui.add(egui::Slider::new(n, f64::from(*lo)..=f64::from(*hi)).integer());
+                widgets::slider(ui, theme, n, f64::from(*lo)..=f64::from(*hi), true, true);
             }
             _ => {
                 let lo = min.map_or(f64::from(i32::MIN), f64::from);
@@ -346,7 +357,7 @@ pub fn param_field(
             }
         },
         (ParamKind::Bool { .. }, Param::Bool(b)) => {
-            ui.checkbox(b, "");
+            widgets::checkbox(ui, theme, b, "");
         }
         (ParamKind::Color { .. }, Param::Color(c)) => {
             let mut rgb = [c[0], c[1], c[2]];
@@ -380,26 +391,6 @@ pub fn param_field(
     }
 }
 
-/// A `prefs_row`-style label + content row whose content **wraps** — chips that
-/// don't fit the knob column flow onto a second line instead of being clipped.
-fn labeled_wrap(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal_top(|ui| {
-        ui.allocate_ui_with_layout(
-            size::PREFS_LABEL,
-            egui::Layout::left_to_right(egui::Align::Min),
-            |ui| {
-                ui.set_min_width(size::PREFS_LABEL.x);
-                ui.add(egui::Label::new(
-                    egui::RichText::new(label)
-                        .color(theme.text_dim)
-                        .size(font::SMALL),
-                ));
-            },
-        );
-        ui.horizontal_wrapped(|ui| add(ui));
-    });
-}
-
 /// A labeled slider that resets to `default` on double-click. Returns the
 /// response so the caller can also test `.dragged()` (used to debounce the
 /// expensive scene-knob re-render until the drag stops).
@@ -413,7 +404,10 @@ fn shot_slider(
 ) -> egui::Response {
     let mut out = None;
     widgets::prefs_row(ui, theme, label, |ui| {
-        let r = ui.add(egui::Slider::new(value, range).show_value(false));
+        let mut v = f64::from(*value);
+        let range = f64::from(*range.start())..=f64::from(*range.end());
+        let r = widgets::slider(ui, theme, &mut v, range, false, false);
+        *value = v as f32;
         // The slider's own drag sense swallows `double_clicked()`, so detect the
         // double-click via the pointer while hovering the widget.
         if r.hovered()
@@ -453,161 +447,128 @@ pub fn draw_shot_panel(
     // the GPU re-render until the drag stops.
     let mut scene_dragging = false;
 
-    widgets::modal_window(theme, "Export Shot", &mut open_flag).show(ctx, |ui| {
-        // Fix the modal + preview column to exact widths. Without a hard cap the
-        // section dividers (which claim `available_width()`) make the auto-sizing
-        // window expand to fill the screen.
-        ui.set_width(width::MODAL_SHOT);
-        ui.horizontal_top(|ui| {
-            // ---------- Left: live preview ----------
-            ui.vertical(|ui| {
-                ui.set_width(width::SHOT_PREVIEW);
-                ui.vertical_centered(|ui| {
-                    if let Some(tex) = panel.preview_tex {
-                        let (w, h) = panel.preview_dims;
-                        let long = width::SHOT_PREVIEW;
-                        let size = if w >= h {
-                            egui::vec2(long, long * h as f32 / w.max(1) as f32)
+    widgets::modal_window(
+        ctx,
+        theme,
+        "Export Shot",
+        width::MODAL_SHOT,
+        &mut open_flag,
+        |ui| {
+            ui.horizontal_top(|ui| {
+                // ---------- Left: live preview ----------
+                ui.vertical(|ui| {
+                    ui.set_width(width::SHOT_PREVIEW);
+                    ui.vertical_centered(|ui| {
+                        if let Some(tex) = panel.preview_tex {
+                            let (w, h) = panel.preview_dims;
+                            let long = width::SHOT_PREVIEW;
+                            let size = if w >= h {
+                                egui::vec2(long, long * h as f32 / w.max(1) as f32)
+                            } else {
+                                egui::vec2(long * w as f32 / h.max(1) as f32, long)
+                            };
+                            ui.add(egui::Image::new(egui::load::SizedTexture::new(tex, size)));
                         } else {
-                            egui::vec2(long * w as f32 / h.max(1) as f32, long)
-                        };
-                        ui.add(egui::Image::new(egui::load::SizedTexture::new(tex, size)));
-                    } else {
-                        ui.add_space(space::LG);
-                        ui.spinner();
-                        ui.add_space(space::LG);
-                    }
-                });
-            });
-
-            ui.add_space(space::MD);
-
-            // ---------- Right: knobs ----------
-            ui.vertical(|ui| {
-                ui.set_width(width::SHOT_CONTROLS);
-                // Clip to this column so the section dividers (which span
-                // `clip_rect().x_range()`) don't bleed left across the preview.
-                ui.set_clip_rect(ui.max_rect());
-
-                widgets::section(ui, theme, "Format", |ui| {
-                    labeled_wrap(ui, theme, "Aspect", |ui| {
-                        for preset in ResPreset::ALL {
-                            widgets::chip_button(
-                                ui,
-                                theme,
-                                &mut panel.params.resolution,
-                                preset,
-                                preset.label(),
-                            );
+                            ui.add_space(space::LG);
+                            ui.spinner();
+                            ui.add_space(space::LG);
                         }
                     });
                 });
 
-                widgets::section(ui, theme, "Background", |ui| {
-                    labeled_wrap(ui, theme, "Style", |ui| {
-                        for g in GradientMode::ALL {
-                            widgets::chip_button(
+                ui.add_space(space::MD);
+
+                // ---------- Right: knobs ----------
+                ui.vertical(|ui| {
+                    ui.set_width(width::SHOT_CONTROLS);
+                    // Clip to this column so the section dividers (which span
+                    // `clip_rect().x_range()`) don't bleed left across the preview.
+                    ui.set_clip_rect(ui.max_rect());
+
+                    widgets::section(ui, theme, "Format", |ui| {
+                        widgets::prefs_row(ui, theme, "Aspect", |ui| {
+                            let options = ResPreset::ALL.map(|p| (p, p.label()));
+                            widgets::segmented(ui, theme, &mut panel.params.resolution, &options);
+                        });
+                    });
+
+                    widgets::section(ui, theme, "Background", |ui| {
+                        widgets::prefs_row(ui, theme, "Style", |ui| {
+                            let options = GradientMode::ALL.map(|g| (g, g.label()));
+                            widgets::segmented(ui, theme, &mut panel.params.gradient, &options);
+                        });
+                        // Always shown and enabled — Strength/Direction are no-ops for
+                        // Solid (`gradient_color` ignores them), so leaving them live
+                        // keeps the modal height constant (no jump) and avoids the
+                        // washed-out disabled-chip look.
+                        shot_slider(
+                            ui,
+                            theme,
+                            "Strength",
+                            &mut panel.params.gradient_strength,
+                            0.0..=1.0,
+                            defaults.gradient_strength,
+                        );
+                        widgets::prefs_row(ui, theme, "Direction", |ui| {
+                            widgets::segmented(
                                 ui,
                                 theme,
-                                &mut panel.params.gradient,
-                                g,
-                                g.label(),
+                                &mut panel.params.gradient_flip,
+                                &[(false, "Light to Dark"), (true, "Dark to Light")],
                             );
-                        }
-                    });
-                    // Always shown and enabled — Strength/Direction are no-ops for
-                    // Solid (`gradient_color` ignores them), so leaving them live
-                    // keeps the modal height constant (no jump) and avoids the
-                    // washed-out disabled-chip look.
-                    shot_slider(
-                        ui,
-                        theme,
-                        "Strength",
-                        &mut panel.params.gradient_strength,
-                        0.0..=1.0,
-                        defaults.gradient_strength,
-                    );
-                    labeled_wrap(ui, theme, "Direction", |ui| {
-                        widgets::chip_button(
-                            ui,
-                            theme,
-                            &mut panel.params.gradient_flip,
-                            false,
-                            "Light to dark",
-                        );
-                        widgets::chip_button(
-                            ui,
-                            theme,
-                            &mut panel.params.gradient_flip,
-                            true,
-                            "Dark to light",
-                        );
-                    });
-                    labeled_wrap(ui, theme, "Color", |ui| {
-                        let mut custom = panel.params.bg_override.is_some();
-                        if ui.radio(!custom, "Auto").clicked() {
-                            panel.params.bg_override = None;
-                            custom = false;
-                        }
-                        if ui.radio(custom, "Custom").clicked()
-                            && panel.params.bg_override.is_none()
-                        {
-                            panel.params.bg_override = Some(panel.auto_bg());
-                        }
-                        if let Some(ref mut rgb) = panel.params.bg_override {
-                            color_picker::space_color_swatch(
+                        });
+                        widgets::prefs_row(ui, theme, "Color", |ui| {
+                            let auto = panel.auto_bg();
+                            color_picker::auto_or_custom_color(
                                 ui,
                                 theme,
-                                rgb,
+                                &mut panel.params.bg_override,
+                                auto,
+                                ["Auto", "Custom"],
                                 color_space,
-                                swatch::PREVIEW,
-                                radius::XS,
                             );
-                        }
+                        });
+                        shot_slider(
+                            ui,
+                            theme,
+                            "Grain",
+                            &mut panel.params.dither,
+                            0.0..=24.0,
+                            defaults.dither,
+                        );
                     });
-                    shot_slider(
-                        ui,
-                        theme,
-                        "Grain",
-                        &mut panel.params.dither,
-                        0.0..=24.0,
-                        defaults.dither,
-                    );
-                });
 
-                widgets::section(ui, theme, "Look", |ui| {
-                    scene_dragging |= shot_slider(
-                        ui,
-                        theme,
-                        "Saturation",
-                        &mut panel.params.saturation,
-                        0.0..=1.5,
-                        defaults.saturation,
-                    )
-                    .dragged();
-                    shot_slider(
-                        ui,
-                        theme,
-                        "Vignette",
-                        &mut panel.params.vignette,
-                        0.0..=1.0,
-                        defaults.vignette,
-                    );
-                    scene_dragging |= shot_slider(
-                        ui,
-                        theme,
-                        "Lift",
-                        &mut panel.params.lift,
-                        0.0..=8.0,
-                        defaults.lift,
-                    )
-                    .dragged();
-                });
+                    widgets::last_section(ui, theme, "Look", |ui| {
+                        scene_dragging |= shot_slider(
+                            ui,
+                            theme,
+                            "Saturation",
+                            &mut panel.params.saturation,
+                            0.0..=1.5,
+                            defaults.saturation,
+                        )
+                        .dragged();
+                        shot_slider(
+                            ui,
+                            theme,
+                            "Vignette",
+                            &mut panel.params.vignette,
+                            0.0..=1.0,
+                            defaults.vignette,
+                        );
+                        scene_dragging |= shot_slider(
+                            ui,
+                            theme,
+                            "Lift",
+                            &mut panel.params.lift,
+                            0.0..=8.0,
+                            defaults.lift,
+                        )
+                        .dragged();
+                    });
 
-                ui.add_space(space::SM);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = space::SX;
+                    ui.add_space(space::SM);
+                    widgets::dialog_footer(ui, |ui| {
                         if widgets::dialog_button(ui, theme, "Export…", true).clicked() {
                             export_clicked = true;
                         }
@@ -617,8 +578,8 @@ pub fn draw_shot_panel(
                     });
                 });
             });
-        });
-    });
+        },
+    );
 
     if reset_clicked {
         panel.params = defaults;
@@ -691,9 +652,9 @@ mod tests {
         assert_eq!(h, "Quit Roxel");
         assert_eq!(p, "Save changes to “castle.rox” before quitting?");
         let (h, _) = unsaved_copy(&GuardedAction::Open(Some("/x.rox".into())), "Untitled");
-        assert_eq!(h, "Open project");
+        assert_eq!(h, "Open Project");
         let (h, p) = unsaved_copy(&GuardedAction::New, "Untitled");
-        assert_eq!(h, "New project");
+        assert_eq!(h, "New Project");
         assert!(p.contains("“Untitled”"));
     }
 }

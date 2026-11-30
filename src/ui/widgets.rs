@@ -1,6 +1,6 @@
 use super::icons;
 use crate::actions::{Chord, KeyToken, Platform};
-use crate::theme::{INTER_SEMIBOLD_FAMILY, Theme};
+use crate::theme::{SEMIBOLD_FAMILY, Theme};
 use crate::tools::{Tool, ToolState};
 use crate::ui::tokens::{
     alpha, font, gap, height, icon, pad, radius, shadow, size, space, stroke, width,
@@ -142,13 +142,16 @@ pub fn icon_only_button(
         w.widgets.active.weak_bg_fill = hover_fill;
         w.widgets.active.bg_stroke = egui::Stroke::NONE;
         w.widgets.active.expansion = 0.0;
-        ui.add_enabled(
-            enabled,
-            egui::Button::image(img)
-                .min_size(size::ICON_BUTTON)
-                .corner_radius(egui::CornerRadius::same(radius::SM))
-                .stroke(egui::Stroke::NONE),
-        )
+        // `add_sized` centers the icon; `Button::min_size` left-aligns it.
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.add_sized(
+                size::ICON_BUTTON,
+                egui::Button::image(img)
+                    .corner_radius(egui::CornerRadius::same(radius::SM))
+                    .stroke(egui::Stroke::NONE),
+            )
+        })
+        .inner
     })
     .inner
 }
@@ -180,7 +183,7 @@ fn section_header(ui: &mut egui::Ui, theme: &Theme, title: &str) {
         section_header_text(title),
         egui::FontId::new(
             font::SECTION,
-            egui::FontFamily::Name(INTER_SEMIBOLD_FAMILY.into()),
+            egui::FontFamily::Name(SEMIBOLD_FAMILY.into()),
         ),
         theme.text_muted,
     );
@@ -360,33 +363,6 @@ pub fn hint_label(ui: &mut egui::Ui, theme: &Theme, text: &str) {
     );
 }
 
-/// `#RRGGBB` uppercase. Single source of truth for hex codes shown in the UI
-/// (foreground swatch readout, palette/recent hover tips, custom-colour pref
-/// rows).
-pub fn hex_string(rgb: [u8; 3]) -> String {
-    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
-}
-
-/// Selectable monospace hex label. `dim = true` uses `theme.text_dim` +
-/// SMALL (settings-row style); `dim = false` uses `theme.text` + BODY
-/// (inspector readout style).
-pub fn hex_label(ui: &mut egui::Ui, theme: &Theme, rgb: [u8; 3], dim: bool) {
-    let (colour, size) = if dim {
-        (theme.text_dim, font::SMALL)
-    } else {
-        (theme.text, font::BODY)
-    };
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(hex_string(rgb))
-                .monospace()
-                .color(colour)
-                .size(size),
-        )
-        .selectable(true),
-    );
-}
-
 /// How a swatch participates in the active color pool. `Primary` is the
 /// single `CurrentColor`; `Extra` is a shift-selected additional sample
 /// color (renders the same accent ring but at the unselected stroke width so
@@ -457,7 +433,7 @@ pub fn section_header_action(
         ui.set_min_height(height::SECTION_HEADER);
         ui.label(
             egui::RichText::new(section_header_text(title))
-                .family(egui::FontFamily::Name(INTER_SEMIBOLD_FAMILY.into()))
+                .family(egui::FontFamily::Name(SEMIBOLD_FAMILY.into()))
                 .size(font::SECTION)
                 .color(theme.text_muted),
         );
@@ -499,7 +475,9 @@ fn swatch_outline(theme: &Theme, state: SwatchSelect) -> egui::Stroke {
         SwatchSelect::Primary | SwatchSelect::Extra => {
             egui::Stroke::new(stroke::ACCENT, theme.text)
         }
-        SwatchSelect::None => egui::Stroke::NONE,
+        // Keeps a swatch close to the panel color (white in Light, near-black
+        // in Dark) from vanishing into it.
+        SwatchSelect::None => egui::Stroke::new(stroke::HAIR, theme.border),
     }
 }
 
@@ -709,26 +687,129 @@ pub fn modal_frame(theme: &Theme, inner_margin: egui::Vec2) -> egui::Frame {
         ))
 }
 
-/// Themed centred-modal `egui::Window` builder. SemiBold heading title,
-/// non-collapsible, non-resizable, [`modal_frame`] surface. Caller adds
-/// `.show(ctx, |ui| { ... })`.
-pub fn modal_window<'a>(theme: &Theme, title: &str, open: &'a mut bool) -> egui::Window<'a> {
-    egui::Window::new(
-        egui::RichText::new(title)
-            .family(egui::FontFamily::Name(INTER_SEMIBOLD_FAMILY.into()))
-            .size(font::HEADING),
-    )
-    .collapsible(false)
-    .resizable(false)
-    .open(open)
-    .order(egui::Order::Foreground)
-    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-    .frame(modal_frame(theme, pad::MODAL))
+/// Centred modal on a [`modal_frame`], `width` wide: a header row with the
+/// title centred across the full width and a close button on the right, then
+/// `add`. The close button clears `open`.
+pub fn modal_window<R>(
+    ctx: &egui::Context,
+    theme: &Theme,
+    title: &str,
+    width: f32,
+    open: &mut bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    egui::Window::new(title)
+        .id(egui::Id::new("modal_window").with(title))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .frame(modal_frame(theme, pad::MODAL))
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            let (header, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), size::ICON_BUTTON.y),
+                egui::Sense::hover(),
+            );
+            ui.add_space(space::MD);
+            let out = add(ui);
+            // Placed after the content, so a row wider than `width` that grew
+            // the window still gets a centered title and a flush close button.
+            let header = egui::Rect::from_x_y_ranges(ui.min_rect().x_range(), header.y_range());
+            if modal_header(ui, theme, title, header) {
+                *open = false;
+            }
+            out
+        })
+        .and_then(|r| r.inner)
 }
 
-/// Centred confirm sheet: heading, prompt, and a right-aligned button row.
-/// `buttons` are in reading order, left to right; the one whose value is
-/// `enter` is the accent button and answers Enter, and Esc answers `cancel`.
+/// Vertical scroll region inside a [`modal_window`] that spans the modal's
+/// full width: content and its dividers keep the modal's inset, while the
+/// scrollbar and edge fades sit in the side margins.
+pub fn modal_scroll<R>(
+    ui: &mut egui::Ui,
+    max_height: f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let bleed = pad::MODAL.x;
+    let avail = ui.available_rect_before_wrap();
+    let rect = avail.expand2(egui::vec2(bleed, 0.0));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(rect.intersect(ui.clip_rect().expand2(egui::vec2(bleed, 0.0))));
+    let out = egui::ScrollArea::vertical()
+        .max_height(max_height)
+        .show(&mut child, |ui| {
+            ui.set_width(rect.width());
+            egui::Frame::new()
+                .inner_margin(egui::Margin::symmetric(bleed as i8, 0))
+                .show(ui, |ui| {
+                    // Dividers span the clip rect; keep them clear of the
+                    // scrollbar in the right margin.
+                    let clip = ui.clip_rect();
+                    ui.set_clip_rect(egui::Rect::from_x_y_ranges(
+                        ui.max_rect().x_range(),
+                        clip.y_range(),
+                    ));
+                    add(ui)
+                })
+                .inner
+        })
+        .inner;
+    ui.advance_cursor_after_rect(egui::Rect::from_x_y_ranges(
+        avail.x_range(),
+        child.min_rect().y_range(),
+    ));
+    out
+}
+
+/// Right-aligned row of [`dialog_button`]s closing a modal. Add buttons right
+/// to left, primary first.
+pub fn dialog_footer(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = space::SX;
+            add(ui);
+        });
+    });
+}
+
+/// Returns `true` when the close button was clicked.
+fn modal_header(ui: &mut egui::Ui, theme: &Theme, title: &str, rect: egui::Rect) -> bool {
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        title,
+        egui::FontId::new(
+            font::HEADING,
+            egui::FontFamily::Name(SEMIBOLD_FAMILY.into()),
+        ),
+        theme.text,
+    );
+    // Shift by the button's own padding so the glyph, not the hover fill,
+    // lines up with the content edge.
+    let inset = (size::ICON_BUTTON.x - icon::MD) * 0.5;
+    let close = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - size::ICON_BUTTON.x + inset, rect.top()),
+        size::ICON_BUTTON,
+    );
+    // A child Ui, so the button reaching into the margin doesn't widen the
+    // window (which would push it back in next frame).
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(close));
+    icon_only_button(&mut child, theme, icons::x(), true)
+        .on_hover_text("Close")
+        .clicked()
+}
+
+/// Centred confirm sheet: centered heading and prompt, then the buttons.
+/// The one whose value is `enter` is the accent button and answers Enter, and
+/// Esc answers `cancel`. Those two sit on the right (`enter` last); any other
+/// button is the alternative (e.g. Don't Save) and sits alone on the left.
 /// Returns the chosen value, or `None` while still open. An anchored `Area`
 /// rather than `egui::Window` so the sheet sizes tight to its content.
 pub fn confirm_dialog<T: Copy + PartialEq>(
@@ -747,17 +828,31 @@ pub fn confirm_dialog<T: Copy + PartialEq>(
         .show(ctx, |ui| {
             modal_frame(theme, pad::MODAL).show(ui, |ui| {
                 ui.set_width(width::MODAL_CONFIRM);
-                ui.vertical(|ui| {
+                ui.vertical_centered(|ui| {
                     ui.label(modal_heading(theme, heading));
                     ui.add_space(space::XS);
                     hint_label(ui, theme, prompt);
-                    ui.add_space(space::SM);
+                });
+                ui.add_space(space::LG);
+                let mut button = |ui: &mut egui::Ui, value: T| {
+                    let Some(&(label, _)) = buttons.iter().find(|(_, v)| *v == value) else {
+                        return;
+                    };
+                    if dialog_button(ui, theme, label, value == enter).clicked() {
+                        clicked = Some(value);
+                    }
+                };
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = space::SX;
+                    for &(_, value) in buttons {
+                        if value != enter && value != cancel {
+                            button(ui, value);
+                        }
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = space::SX;
-                        for &(label, value) in buttons.iter().rev() {
-                            if dialog_button(ui, theme, label, value == enter).clicked() {
-                                clicked = Some(value);
-                            }
+                        button(ui, enter);
+                        if cancel != enter {
+                            button(ui, cancel);
                         }
                     });
                 });
@@ -781,50 +876,252 @@ pub fn confirm_dialog<T: Copy + PartialEq>(
 /// `egui::Window` modals get theirs from [`modal_window`]).
 pub fn modal_heading(theme: &Theme, title: &str) -> egui::RichText {
     egui::RichText::new(title)
-        .family(egui::FontFamily::Name(INTER_SEMIBOLD_FAMILY.into()))
+        .family(egui::FontFamily::Name(SEMIBOLD_FAMILY.into()))
         .size(font::HEADING)
         .color(theme.text)
 }
 
-/// Toggle chip used by selection rows (Theme: System / Light / Dark). Selected
-/// = accent fill + `on_accent` text + no stroke; unselected = surface + text + 0.5
-/// border. Generic over the value so future selectors (shape kind, etc.) can
-/// reuse it.
-pub fn chip_button<T: PartialEq + Copy>(
+/// Segmented control: pick one of a few `options`. A `surface` track with
+/// equal-width segments; the selected one is raised (`Theme::segment_fill`,
+/// hairline border, `text`), the rest read `text_dim` and brighten on hover.
+/// Neutral on purpose — the accent stays for primary actions. Returns `true`
+/// when the selection changed.
+pub fn segmented<T: PartialEq + Copy>(
     ui: &mut egui::Ui,
     theme: &Theme,
     current: &mut T,
-    value: T,
-    label: &str,
-) -> egui::Response {
-    let selected = *current == value;
-    let (fill, fg, chip_stroke) = if selected {
-        (theme.accent, theme.on_accent, egui::Stroke::NONE)
-    } else {
-        (
-            theme.surface,
-            theme.text,
-            egui::Stroke::new(stroke::HAIR, theme.border),
-        )
-    };
-    let resp = ui
-        .scope(|ui| {
-            ui.spacing_mut().button_padding = pad::BUTTON;
-            ui.add(
-                egui::Button::new(egui::RichText::new(label).color(fg).size(font::SMALL))
-                    .fill(fill)
-                    .stroke(chip_stroke)
-                    // Never break the label across lines (e.g. "3:4" → "3/:4");
-                    // a too-wide chip wraps to the next row whole instead.
-                    .wrap_mode(egui::TextWrapMode::Extend)
-                    .corner_radius(egui::CornerRadius::same(radius::SM)),
-            )
-        })
-        .inner;
-    if resp.clicked() {
-        *current = value;
+    options: &[(T, &str)],
+) -> bool {
+    if options.is_empty() {
+        return false;
     }
+    let font = egui::FontId::new(font::SMALL, egui::FontFamily::Proportional);
+    let galleys: Vec<_> = options
+        .iter()
+        .map(|(_, label)| {
+            ui.painter()
+                .layout_no_wrap((*label).to_owned(), font.clone(), theme.text)
+        })
+        .collect();
+    let inset = space::XXS;
+    let fit = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + pad::SEGMENT.x * 2.0;
+    // Fill the row so controls end on the same edge as sliders and fields.
+    let fill = (ui.available_width() - inset * 2.0) / options.len() as f32;
+    let seg_w = fit.max(fill);
+    let size = egui::vec2(
+        seg_w * options.len() as f32 + inset * 2.0,
+        size::ACTION_ROW_HEIGHT,
+    );
+    let (track, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter().clone();
+    painter.rect_filled(track, egui::CornerRadius::same(radius::SM), theme.surface);
+
+    let mut changed = false;
+    for (i, ((value, label), galley)) in options.iter().zip(galleys).enumerate() {
+        let rect = egui::Rect::from_min_size(
+            track.min + egui::vec2(inset + seg_w * i as f32, inset),
+            egui::vec2(seg_w, size.y - inset * 2.0),
+        );
+        let resp = ui.interact(
+            rect,
+            ui.id().with(("segment", label, i)),
+            egui::Sense::click(),
+        );
+        if resp.clicked() && *current != *value {
+            *current = *value;
+            changed = true;
+        }
+        let selected = *current == *value;
+        if selected {
+            painter.rect(
+                rect,
+                egui::CornerRadius::same(radius::XS),
+                theme.segment_fill(),
+                egui::Stroke::new(stroke::HAIR, theme.border),
+                egui::StrokeKind::Inside,
+            );
+        }
+        let color = if selected || resp.hovered() {
+            theme.text
+        } else {
+            theme.text_dim
+        };
+        painter.galley(rect.center() - galley.size() * 0.5, galley, color);
+        resp.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, selected, *label)
+        });
+    }
+    changed
+}
+
+/// Checkbox with an optional label (empty for none). The box is a bordered
+/// well at rest and an accent square with a check when on; the label is part
+/// of the hit target.
+pub fn checkbox(ui: &mut egui::Ui, theme: &Theme, value: &mut bool, label: &str) -> egui::Response {
+    let galley = (!label.is_empty()).then(|| {
+        ui.painter().layout_no_wrap(
+            label.to_owned(),
+            egui::FontId::new(font::SMALL, egui::FontFamily::Proportional),
+            theme.text,
+        )
+    });
+    let label_w = galley.as_ref().map_or(0.0, |g| space::SM + g.size().x);
+    let (rect, mut resp) = ui.allocate_exact_size(
+        egui::vec2(size::CHECKBOX + label_w, size::ACTION_ROW_HEIGHT),
+        egui::Sense::click(),
+    );
+    if resp.clicked() {
+        *value = !*value;
+        resp.mark_changed();
+    }
+    let box_rect = egui::Rect::from_min_size(
+        egui::pos2(rect.left(), rect.center().y - size::CHECKBOX * 0.5),
+        egui::Vec2::splat(size::CHECKBOX),
+    );
+    let painter = ui.painter();
+    let corner = egui::CornerRadius::same(radius::XS);
+    if *value {
+        painter.rect_filled(box_rect, corner, theme.accent);
+        egui::Image::new(icons::check())
+            .tint(theme.on_accent)
+            .paint_at(
+                ui,
+                egui::Rect::from_center_size(box_rect.center(), icon::xs_square()),
+            );
+    } else {
+        let border = if resp.hovered() {
+            theme.text_dim
+        } else {
+            theme.border
+        };
+        painter.rect(
+            box_rect,
+            corner,
+            theme.bg,
+            egui::Stroke::new(stroke::NORMAL, border),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if let Some(galley) = galley {
+        let pos = egui::pos2(
+            box_rect.right() + space::SM,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(pos, galley, theme.text);
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *value, label)
+    });
     resp
+}
+
+/// Slider filling the available width: a rail with an accent fill up to the
+/// value and a round knob. Click or drag sets the value, arrow keys step it
+/// while focused. With `show_value`, a mono readout sits to the right.
+pub fn slider(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    value: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    integer: bool,
+    show_value: bool,
+) -> egui::Response {
+    let (lo, hi) = (*range.start(), *range.end());
+    let readout_w = if show_value { width::SLIDER_VALUE } else { 0.0 };
+    let (rect, mut resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), size::ACTION_ROW_HEIGHT),
+        egui::Sense::click_and_drag(),
+    );
+    let knob_r = size::SLIDER_KNOB * 0.5;
+    let rail = egui::Rect::from_min_max(
+        egui::pos2(
+            rect.left() + knob_r,
+            rect.center().y - size::SLIDER_RAIL * 0.5,
+        ),
+        egui::pos2(
+            rect.right() - readout_w - knob_r,
+            rect.center().y + size::SLIDER_RAIL * 0.5,
+        ),
+    );
+    let span = (hi - lo).max(f64::EPSILON);
+    let before = *value;
+    if let Some(p) = resp.interact_pointer_pos()
+        && (resp.dragged() || resp.clicked())
+    {
+        let t = ((p.x - rail.left()) / rail.width().max(1.0)).clamp(0.0, 1.0);
+        *value = lo + f64::from(t) * span;
+    }
+    if resp.has_focus() {
+        let step = if integer { 1.0 } else { span / 100.0 };
+        ui.input(|i| {
+            if i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp) {
+                *value += step;
+            }
+            if i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown) {
+                *value -= step;
+            }
+        });
+    }
+    if integer {
+        *value = value.round();
+    }
+    *value = value.clamp(lo, hi);
+    if *value != before {
+        resp.mark_changed();
+    }
+
+    let t = ((*value - lo) / span) as f32;
+    let knob_x = egui::lerp(rail.x_range(), t);
+    let painter = ui.painter();
+    let rail_corner = egui::CornerRadius::same(radius::XXS);
+    painter.rect_filled(rail, rail_corner, theme.surface_hover);
+    painter.rect_filled(
+        egui::Rect::from_min_max(rail.min, egui::pos2(knob_x, rail.max.y)),
+        rail_corner,
+        theme.text_dim,
+    );
+    let knob_border = if resp.hovered() || resp.dragged() || resp.has_focus() {
+        theme.text_dim
+    } else {
+        theme.border
+    };
+    painter.circle(
+        egui::pos2(knob_x, rect.center().y),
+        knob_r,
+        theme.segment_fill(),
+        egui::Stroke::new(stroke::NORMAL, knob_border),
+    );
+    if show_value {
+        let text = if integer {
+            format!("{}", value.round() as i64)
+        } else {
+            format!("{value:.2}")
+        };
+        let galley = ui.painter().layout_no_wrap(
+            text,
+            egui::FontId::new(font::SMALL, egui::FontFamily::Monospace),
+            theme.text_dim,
+        );
+        let pos = egui::pos2(
+            rect.right() - galley.size().x,
+            rect.center().y - galley.size().y * 0.5,
+        );
+        ui.painter().galley(pos, galley, theme.text_dim);
+    }
+    resp.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), *value, ""));
+    resp
+}
+
+/// A section with no closing divider, for the last section of a modal.
+pub fn last_section<R>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    title: &str,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    section_header(ui, theme, title);
+    ui.add_space(space::SM);
+    add(ui)
 }
 
 /// Settings-modal row: fixed-width dim label on the left, custom content on
@@ -832,7 +1129,7 @@ pub fn chip_button<T: PartialEq + Copy>(
 pub fn prefs_row(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
-            size::PREFS_LABEL,
+            egui::vec2(size::PREFS_LABEL.x, size::ACTION_ROW_HEIGHT),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_min_width(size::PREFS_LABEL.x);
@@ -847,32 +1144,40 @@ pub fn prefs_row(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce
     });
 }
 
-/// Compact text button for modal action rows (Create / Cancel). `primary =
-/// true` uses accent fill + `on_accent` text + no stroke; `primary = false` uses
-/// surface + text + 0.5 border. Matches `chip_button` styling so a row of
-/// dialog buttons reads as the same family as other modal controls.
+/// Text button for modal action rows (Cancel / Save). `primary` is the accent
+/// fill that shifts on hover (`Theme::accent_hover`); otherwise a surface fill
+/// with a hairline border. Fills are set per state through scoped visuals —
+/// `Button::fill`/`stroke` would override the hover state — with one stroke
+/// width in every state so hovering never resizes it.
 pub fn dialog_button(
     ui: &mut egui::Ui,
     theme: &Theme,
     label: &str,
     primary: bool,
 ) -> egui::Response {
-    let (fill, fg, btn_stroke) = if primary {
-        (theme.accent, theme.on_accent, egui::Stroke::NONE)
+    let (rest, hover, fg) = if primary {
+        (theme.accent, theme.accent_hover(), theme.on_accent)
     } else {
-        (
-            theme.surface,
-            theme.text,
-            egui::Stroke::new(stroke::HAIR, theme.border),
-        )
+        (theme.surface, theme.surface_hover, theme.text)
     };
+    let border = |fill| if primary { fill } else { theme.border };
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = pad::DIALOG;
+        let w = &mut ui.visuals_mut().widgets;
+        for (state, fill) in [
+            (&mut w.inactive, rest),
+            (&mut w.hovered, hover),
+            (&mut w.active, hover),
+        ] {
+            state.weak_bg_fill = fill;
+            state.bg_fill = fill;
+            state.bg_stroke = egui::Stroke::new(stroke::HAIR, border(fill));
+            state.corner_radius = egui::CornerRadius::same(radius::SM);
+            state.expansion = 0.0;
+        }
         ui.add(
             egui::Button::new(egui::RichText::new(label).color(fg).size(font::BODY))
-                .fill(fill)
-                .stroke(btn_stroke)
-                .corner_radius(egui::CornerRadius::same(radius::SM)),
+                .wrap_mode(egui::TextWrapMode::Extend),
         )
     })
     .inner
@@ -881,7 +1186,7 @@ pub fn dialog_button(
 /// Themed select dropdown matching the design system. Trigger is a panel-wide
 /// button with the current label on the left and a chevron on the right;
 /// click opens a popup of selectable rows. Use in place of `egui::ComboBox`
-/// so the control reads as the same family as `chip_button` and other
+/// so the control reads as the same family as `segmented` and other
 /// surface-fill / hair-border widgets.
 pub fn select_dropdown(
     ui: &mut egui::Ui,
@@ -1124,14 +1429,6 @@ mod tests {
         assert_eq!(line[0].x, clip.left());
         assert_eq!(line[1].x, clip.right());
         out.drop_without_applying_deltas();
-    }
-
-    #[test]
-    fn hex_string_formats_uppercase_with_hash() {
-        assert_eq!(hex_string([0, 0, 0]), "#000000");
-        assert_eq!(hex_string([255, 255, 255]), "#FFFFFF");
-        assert_eq!(hex_string([18, 26, 200]), "#121AC8");
-        assert_eq!(hex_string([171, 205, 239]), "#ABCDEF");
     }
 
     #[test]
