@@ -356,7 +356,6 @@ pub fn ui_system(
             plugins: &plugins,
             plugin_panels: &plugin_panels,
             param_forms: &mut param_forms,
-            mirror: &mirror,
         },
     );
     if let Some(resp) = inspector_resp {

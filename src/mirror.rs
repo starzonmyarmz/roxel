@@ -20,14 +20,6 @@ impl MirrorAxis {
             MirrorAxis::Z => 2,
         }
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            MirrorAxis::X => "X",
-            MirrorAxis::Y => "Y",
-            MirrorAxis::Z => "Z",
-        }
-    }
 }
 
 /// Cell box the planes go through while the scene is empty, centered on the
@@ -46,10 +38,6 @@ pub struct Mirror {
 }
 
 impl Mirror {
-    pub fn is_on(&self, axis: MirrorAxis) -> bool {
-        self.axes[axis.index()]
-    }
-
     pub fn any(&self) -> bool {
         self.axes.contains(&true)
     }
@@ -246,7 +234,7 @@ mod tests {
     fn toggle_places_the_new_plane_on_the_last_bounds() {
         let mut m = mirror([false; 3], Some((IVec3::ZERO, IVec3::new(6, 0, 0))));
         m.toggle(MirrorAxis::X);
-        assert!(m.is_on(MirrorAxis::X));
+        assert_eq!(m.axes, [true, false, false]);
         assert_eq!(
             m.images(IVec3::ZERO),
             vec![IVec3::ZERO, IVec3::new(6, 0, 0)]

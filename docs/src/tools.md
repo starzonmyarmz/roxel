@@ -57,7 +57,7 @@ Moves voxels along the picked face plane, or nudge with the arrow keys.
 
 ## Mirror
 
-Turn on **X**, **Y** or **Z** in the inspector's Mirror section, or under **Edit → Mirror**, and every Brush, Erase, Paint and Shape stroke is copied to the other side of the model as you draw. Turn on more than one axis to mirror into each quarter or eighth.
+Turn on **X Axis**, **Y Axis** or **Z Axis** under **Edit → Mirror**, or from the command palette, and every Brush, Erase, Paint and Shape stroke is copied to the other side of the model as you draw. Turn on more than one axis to mirror into each quarter or eighth.
 
 - The mirror runs through the center of the model, shown as a colored outline: red for X, green for Y, blue for Z. In an empty scene the X and Z planes run through the origin and the Y plane sits four voxels above the floor.
 - The center is worked out when a stroke starts and stays put until you let go.
