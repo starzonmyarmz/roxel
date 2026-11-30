@@ -416,6 +416,32 @@ mod tests {
     }
 
     #[test]
+    fn compute_shape_negative_thickness_carves_into_surface() {
+        let rect = |normal_sign| {
+            set(compute_shape_cells(
+                ShapePrimitive::Rectangle,
+                IVec3::new(0, 5, 0),
+                IVec3::new(1, 5, 1),
+                1,
+                -2,
+                normal_sign,
+            ))
+        };
+        let down = rect(1);
+        for y in 3..=5 {
+            assert!(down.contains(&(0, y, 0)));
+        }
+        assert!(!down.contains(&(0, 6, 0)));
+        assert!(!down.contains(&(0, 2, 0)));
+
+        let up = rect(-1);
+        for y in 5..=7 {
+            assert!(up.contains(&(0, y, 0)));
+        }
+        assert!(!up.contains(&(0, 4, 0)));
+    }
+
+    #[test]
     fn compute_shape_ellipse_5x5() {
         let cells = compute_shape_cells(
             ShapePrimitive::Ellipse,
