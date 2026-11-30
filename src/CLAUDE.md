@@ -54,6 +54,7 @@ Previews hide during orbit (RMB), gizmo drag, or mid-stroke — checked via mous
 - `rect_cells(c1, c2, axis, filled)` — filled rect or 4-wall outline.
 - `ellipse_cells(c1, c2, axis, filled)` — midpoint edge test; filled checks inside the ellipse equation per cell.
 - `line2d_cells(c1, c2, axis)` — axis-aligned 2D Bresenham.
+- `line3d(a, b)` — 3D Bresenham, shared by the app's Shift+click / stroke gap-fill and `rox apply` `Line` ops.
 - `extrude(cells, axis, thickness, sign)` — replicates 2D footprint along normal axis.
 - `ellipsoid_cells(c1, c2, axis, thickness, normal_sign)` — solid 3D ellipsoid; in-plane bounds give two semi-axes, signed extrude depth gives the third. `compute_shape_cells` short-circuits to this for `Sphere` instead of `extrude`.
 

@@ -137,7 +137,7 @@ Ops run in order, and later ones overwrite earlier ones. Points are `(x, y, z)` 
 | `Box(min, max, color)` | Fills every voxel from `min` to `max` |
 | `Cylinder(min, max, axis, color)` | Fills a cylinder that fits the box from `min` to `max`, running along `axis`: `X`, `Y` or `Z`. `axis` defaults to `Y`. |
 | `Ellipsoid(min, max, color)` | Fills an ellipsoid, or a sphere when every side is the same length, that fits the box from `min` to `max` |
-| `Line(from, to, color)` | Draws a line of voxels from `from` to `to`, both included |
+| `Line(from, to, color)` | Draws a line of voxels from `from` to `to`, both included, the same line the app draws with Shift+click |
 | `Clear(min, max)` | Removes every voxel from `min` to `max` |
 | `Recolor(from, to, within)` | Changes every voxel of color `from` to color `to`. `within` is optional and limits it to a box, written `(min: …, max: …)`. |
 | `Voxels(color, cells)` | Places a voxel at each point in `cells` |

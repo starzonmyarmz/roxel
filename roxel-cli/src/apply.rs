@@ -5,7 +5,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use glam::IVec3;
 use roxel::grid::VoxelGrid;
 use roxel::palette::Palette;
-use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude};
+use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude, line3d};
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
@@ -178,17 +178,6 @@ fn check_volume(min: IVec3, max: IVec3) -> Result<()> {
     Ok(())
 }
 
-fn line_cells(from: IVec3, to: IVec3) -> Vec<IVec3> {
-    let d = (to - from).as_dvec3();
-    let n = (to - from).abs().max_element();
-    if n == 0 {
-        return vec![from];
-    }
-    (0..=n)
-        .map(|i| from + (d * (i as f64 / n as f64)).round().as_ivec3())
-        .collect()
-}
-
 fn fill(grid: &mut VoxelGrid, cells: impl IntoIterator<Item = IVec3>, c: [u8; 4]) {
     for p in cells {
         grid.set(p, Some(c));
@@ -236,7 +225,7 @@ fn apply_op(grid: &mut VoxelGrid, op: &Op, colors: &ColorTable) -> Result<()> {
             if length > MAX_OP_CELLS {
                 bail!("is {length} cells long; the limit is {MAX_OP_CELLS}");
             }
-            fill(grid, line_cells(from, to), c);
+            fill(grid, line3d(from, to), c);
         }
         Op::Clear { min, max } => {
             let (min, max) = bounds(*min, *max);
@@ -491,7 +480,6 @@ mod tests {
         for w in pts.windows(2) {
             assert!((w[1] - w[0]).abs().max_element() == 1, "{w:?}");
         }
-        assert_eq!(line_cells(IVec3::ONE, IVec3::ONE), vec![IVec3::ONE]);
     }
 
     #[test]

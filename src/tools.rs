@@ -12,7 +12,7 @@ use bevy::window::PrimaryWindow;
 use bevy_egui::EguiContexts;
 use roxel::grid::{Color8, VoxelGrid};
 use roxel::history::History;
-use roxel::shapes::{ShapePrimitive, compute_shape_cells};
+use roxel::shapes::{ShapePrimitive, compute_shape_cells, line3d};
 use std::collections::HashMap;
 
 #[derive(SystemParam)]
@@ -405,69 +405,6 @@ impl FacePlaneDrag {
 #[derive(Resource, Default)]
 pub struct ShapeState {
     pub drag: FacePlaneDrag,
-}
-
-fn line3d(a: IVec3, b: IVec3) -> Vec<IVec3> {
-    let d = (b - a).abs();
-    let s = IVec3::new(
-        if b.x >= a.x { 1 } else { -1 },
-        if b.y >= a.y { 1 } else { -1 },
-        if b.z >= a.z { 1 } else { -1 },
-    );
-    let (dx, dy, dz) = (d.x, d.y, d.z);
-    let mut cur = a;
-    let mut out = Vec::with_capacity(dx.max(dy).max(dz) as usize + 1);
-    out.push(cur);
-    if dx >= dy && dx >= dz {
-        let (mut p1, mut p2) = (2 * dy - dx, 2 * dz - dx);
-        while cur.x != b.x {
-            if p1 >= 0 {
-                cur.y += s.y;
-                p1 -= 2 * dx;
-            }
-            if p2 >= 0 {
-                cur.z += s.z;
-                p2 -= 2 * dx;
-            }
-            cur.x += s.x;
-            p1 += 2 * dy;
-            p2 += 2 * dz;
-            out.push(cur);
-        }
-    } else if dy >= dx && dy >= dz {
-        let (mut p1, mut p2) = (2 * dx - dy, 2 * dz - dy);
-        while cur.y != b.y {
-            if p1 >= 0 {
-                cur.x += s.x;
-                p1 -= 2 * dy;
-            }
-            if p2 >= 0 {
-                cur.z += s.z;
-                p2 -= 2 * dy;
-            }
-            cur.y += s.y;
-            p1 += 2 * dx;
-            p2 += 2 * dz;
-            out.push(cur);
-        }
-    } else {
-        let (mut p1, mut p2) = (2 * dy - dz, 2 * dx - dz);
-        while cur.z != b.z {
-            if p1 >= 0 {
-                cur.y += s.y;
-                p1 -= 2 * dz;
-            }
-            if p2 >= 0 {
-                cur.x += s.x;
-                p2 -= 2 * dz;
-            }
-            cur.z += s.z;
-            p1 += 2 * dy;
-            p2 += 2 * dx;
-            out.push(cur);
-        }
-    }
-    out
 }
 
 fn axis_of_normal(n: IVec3) -> usize {
