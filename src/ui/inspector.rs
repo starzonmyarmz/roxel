@@ -144,16 +144,24 @@ pub fn inspector_panel(
                     bottom: inset,
                 }),
         );
+    let right_inset = egui::Frame::default().inner_margin(egui::Margin {
+        right: inset,
+        ..egui::Margin::ZERO
+    });
     let resp = widgets::window_panel(ctx, panel, |ui| {
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, true])
+        // A nested bottom panel pins the status footer to the panel bottom;
+        // the scrolling sections take the space above it.
+        egui::Panel::bottom("inspector_status")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                let inner = egui::Frame::default().inner_margin(egui::Margin {
-                    right: inset,
-                    ..egui::Margin::ZERO
-                });
-                inner.show(ui, |ui| {
-                    status_section(ui, theme, &insp);
+                right_inset.show(ui, |ui| status_footer(ui, theme, &insp));
+            });
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                right_inset.show(ui, |ui| {
                     color_section(ui, theme, &mut insp);
                     palette_section(ui, theme, &mut insp);
                     shape_section(ui, theme, &insp);
@@ -178,34 +186,40 @@ fn zoom_label(radius: f32) -> String {
     }
 }
 
-/// File name (with a `•` when modified), design size, voxel count and zoom.
-fn status_section(ui: &mut egui::Ui, theme: &Theme, insp: &Inspector) {
-    widgets::section(ui, theme, "Status", |ui| {
-        ui.spacing_mut().item_spacing.y = space::XXS;
-        let doc_name = insp
-            .current_path
-            .0
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .and_then(|n| n.to_str())
-            .unwrap_or("Untitled");
-        let file_label = if insp.doc.is_modified(insp.history) {
-            format!("{doc_name} •")
-        } else {
-            doc_name.to_string()
-        };
-        widgets::stat_row(ui, theme, "File", file_label);
-        let size_label = match insp.bounds {
-            Some((min, max)) => extent_label(max - min + IVec3::ONE),
-            None => "—".to_string(),
-        };
-        widgets::stat_row(ui, theme, "Size", size_label);
-        widgets::stat_row(ui, theme, "Voxels", insp.grid.count().to_string());
-        if let Some(cam) = insp.zoom.cameras.iter().next() {
-            let actual = cam.radius.unwrap_or(cam.target_radius);
-            widgets::stat_row(ui, theme, "Zoom", zoom_label(actual));
-        }
-    });
+/// File name (with a `•` when modified), design size, voxel count and zoom:
+/// document facts pinned to the bottom of the panel under a hairline:
+/// reference info, so it sits below the tools rather than ahead of them.
+fn status_footer(ui: &mut egui::Ui, theme: &Theme, insp: &Inspector) {
+    let (rule, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), stroke::NORMAL),
+        egui::Sense::hover(),
+    );
+    widgets::hline_at(ui, theme, rule.center().y);
+    ui.add_space(space::MD);
+    ui.spacing_mut().item_spacing.y = space::XXS;
+    let doc_name = insp
+        .current_path
+        .0
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .unwrap_or("Untitled");
+    let file_label = if insp.doc.is_modified(insp.history) {
+        format!("{doc_name} •")
+    } else {
+        doc_name.to_string()
+    };
+    widgets::stat_row(ui, theme, "File", file_label);
+    let size_label = match insp.bounds {
+        Some((min, max)) => extent_label(max - min + IVec3::ONE),
+        None => "—".to_string(),
+    };
+    widgets::stat_row(ui, theme, "Size", size_label);
+    widgets::stat_row(ui, theme, "Voxels", insp.grid.count().to_string());
+    if let Some(cam) = insp.zoom.cameras.iter().next() {
+        let actual = cam.radius.unwrap_or(cam.target_radius);
+        widgets::stat_row(ui, theme, "Zoom", zoom_label(actual));
+    }
 }
 
 fn swatch_select(color: Color8, primary: Color8, extras: &ExtraColors) -> widgets::SwatchSelect {
@@ -228,32 +242,23 @@ fn color_section(ui: &mut egui::Ui, theme: &Theme, insp: &mut Inspector) {
     widgets::section(ui, theme, "Color", |ui| {
         let c = insp.color.0;
         let srgba = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-        let swatch_w = ui.available_width();
-        let swatch_resp = widgets::swatch_button(
-            ui,
-            theme,
-            srgba,
-            egui::vec2(swatch_w, swatch::HERO_HEIGHT),
-            radius::MD,
-            false,
-        )
-        .on_hover_text("Click to edit color");
         let active_space = insp.prefs.color_space;
-        egui::Popup::menu(&swatch_resp)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                color_picker::space_color_picker(ui, insp.color, active_space, insp.color_edit);
-            });
-
-        ui.add_space(space::XS);
-        let c = insp.color.0;
-        ui.vertical_centered(|ui| {
+        ui.horizontal(|ui| {
+            let swatch_resp =
+                widgets::swatch_button(ui, theme, srgba, swatch::WELL, radius::SM, false)
+                    .on_hover_text("Click to edit color");
+            egui::Popup::menu(&swatch_resp)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    color_picker::space_color_picker(ui, insp.color, active_space, insp.color_edit);
+                });
+            let c = insp.color.0;
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(active_space.format([c[0], c[1], c[2]]))
                         .monospace()
-                        .size(font::SMALL)
-                        .color(theme.text_dim),
+                        .size(font::BODY)
+                        .color(theme.text),
                 )
                 .selectable(true),
             );

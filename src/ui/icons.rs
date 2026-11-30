@@ -2,6 +2,10 @@ use crate::tools::Tool;
 use bevy_egui::egui;
 use roxel::shapes::ShapePrimitive;
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub fn app_icon() -> egui::ImageSource<'static> {
+    egui::include_image!("../../assets/icons/roxel.svg")
+}
 pub fn brush() -> egui::ImageSource<'static> {
     egui::include_image!("../../assets/icons/brush.svg")
 }

@@ -50,6 +50,22 @@ use roxel::history::History;
 #[derive(Resource, Default)]
 pub struct ModalActive(pub bool);
 
+/// Swaps bevy_egui's shader for `ui/egui.wesl`, which blends premultiplied
+/// colors correctly. Call after adding `EguiPlugin`, which registers the
+/// upstream shader under the same handle. Re-diff against upstream's shader
+/// on every bevy_egui upgrade: the copy hard-codes its layout and bindings.
+pub fn install_egui_shader(app: &mut App) {
+    const SRC: &str = include_str!("ui/egui.wesl");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui/egui.wesl");
+    app.world_mut()
+        .resource_mut::<Assets<bevy::shader::Shader>>()
+        .insert(
+            bevy_egui::render::EGUI_SHADER_HANDLE.id(),
+            bevy::shader::Shader::from_wesl(SRC, path),
+        )
+        .expect("egui shader handle is a valid uuid handle");
+}
+
 /// The pointer belongs to egui: over a panel, or mid-drag on a widget.
 pub fn egui_wants_pointer(contexts: &mut EguiContexts) -> bool {
     contexts

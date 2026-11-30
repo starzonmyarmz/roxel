@@ -367,6 +367,8 @@ fn main() {
         ),
     );
 
+    crate::ui::install_egui_shader(&mut app);
+
     let scene = capture.as_ref().map(|a| a.scene.clone());
     if let Some(args) = capture {
         app.insert_resource(crate::capture::Capture::new(args))
@@ -569,6 +571,15 @@ fn apply_canvas_bg_system(
     }
 }
 
+/// Half-length of a floor dot's cross arms for a dot `distance` from the
+/// camera: about a pixel on screen at any zoom, so the cross stays inside
+/// the thick line's width and reads as a round dot, never a `+`.
+fn floor_dot_tick(distance: f32) -> f32 {
+    const WORLD_PER_PIXEL_AT_UNIT_DISTANCE: f32 = 0.001;
+    const ARM_PIXELS: f32 = 1.0;
+    distance.max(0.0) * WORLD_PER_PIXEL_AT_UNIT_DISTANCE * ARM_PIXELS
+}
+
 /// Quadratic-falloff alpha for a floor dot at integer-cell distance `d` from
 /// camera focus, with window half-extent `half`. Returns 0 outside the window.
 fn floor_dot_alpha(d_sq: f32, half_sq: f32, base: f32) -> f32 {
@@ -631,10 +642,9 @@ fn floor_dots_system(
         crate::theme::ThemeMode::Light => (0.0, 0.0, 0.0),
     };
     // Two perpendicular short, thick segments per intersection. Bevy gizmos
-    // can't render real point sprites, so a small `+` cross + a fat
+    // can't render real point sprites, so a tiny `+` cross + a fat
     // line_width is the closest approximation that reads as a dot from any
     // orbit angle (a single tick foreshortens into a hyphen).
-    let tick = 0.05;
 
     let lo_x = cx - half;
     let hi_x = cx + half;
@@ -651,6 +661,7 @@ fn floor_dots_system(
             if alpha > 0.01 {
                 let c = Color::srgba(br, bg, bb, alpha);
                 let p = Vec3::new(x as f32, lift, z as f32);
+                let tick = floor_dot_tick((radius * radius + dx * dx + dz * dz).sqrt());
                 gizmos.line(p - Vec3::X * tick, p + Vec3::X * tick, c);
                 gizmos.line(p - Vec3::Z * tick, p + Vec3::Z * tick, c);
             }
@@ -810,6 +821,15 @@ mod tests {
         assert!((floor_dot_alpha(0.0, half_sq, base) - base).abs() < 1e-6);
         assert!(floor_dot_alpha(half_sq, half_sq, base).abs() < 1e-6);
         assert!(floor_dot_alpha(half_sq + 1.0, half_sq, base).abs() < 1e-6);
+    }
+
+    #[test]
+    fn floor_dot_tick_grows_with_distance_and_stays_sub_pixel() {
+        assert!(floor_dot_tick(10.0) < floor_dot_tick(100.0));
+        for d in [1.0_f32, 11.0, 32.0, 200.0] {
+            let pixels = floor_dot_tick(d) / (d * 0.001);
+            assert!(pixels <= 1.0, "arm is {pixels}px at distance {d}");
+        }
     }
 
     #[test]

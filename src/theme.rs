@@ -94,6 +94,26 @@ impl Theme {
         }
     }
 
+    /// Hovered fill for an accent button: the accent pulled toward `text`, so
+    /// it brightens in Dark and deepens in Light.
+    pub fn accent_hover(&self) -> egui::Color32 {
+        mix(
+            self.text,
+            self.accent,
+            crate::ui::tokens::alpha::ACCENT_HOVER,
+        )
+    }
+
+    /// The raised selected segment of a segmented control: the panel in Light
+    /// (white on a grey track), `surface_hover` in Dark, where the panel is
+    /// darker than the track.
+    pub fn segment_fill(&self) -> egui::Color32 {
+        match self.mode {
+            ThemeMode::Light => self.panel,
+            ThemeMode::Dark => self.surface_hover,
+        }
+    }
+
     /// Neutral hover fill for transparent-resting buttons (tool rail, icon-only
     /// buttons, shape-picker options): a 3:1 blend of `bg` toward
     /// `surface_hover`. Single source so every transparent button hovers to the
@@ -369,6 +389,7 @@ mod tests {
         for t in [Theme::dark(), Theme::light()] {
             for (name, fg, bg) in [
                 ("on_accent/accent", t.on_accent, t.accent),
+                ("on_accent/accent_hover", t.on_accent, t.accent_hover()),
                 ("text/panel", t.text, t.panel),
                 ("text_dim/panel", t.text_dim, t.panel),
                 ("text_dim/surface", t.text_dim, t.surface),
@@ -386,14 +407,30 @@ mod tests {
     }
 
     #[test]
-    fn apply_egui_style_disables_feathering() {
-        // bevy_egui 0.39 gamma-converts premultiplied vertex colors, so feathered
-        // shape edges render a dark fringe on light fills. apply_egui_style must
-        // keep feathering off; if a future egui upgrade re-enables it by default,
-        // this guards the regression.
+    fn apply_egui_style_keeps_feathering() {
         let ctx = egui::Context::default();
         apply_egui_style(&ctx, &Theme::dark());
-        ctx.tessellation_options(|to| assert!(!to.feathering));
+        ctx.tessellation_options(|to| assert!(to.feathering));
+    }
+
+    #[test]
+    fn egui_shader_converts_straight_color_not_premultiplied() {
+        let src = include_str!("ui/egui.wesl");
+        assert!(src.contains("color_gamma.rgb / a"));
+        assert!(src.contains("linear_from_gamma_rgb(straight) * a"));
+    }
+
+    #[test]
+    fn every_interactive_state_has_the_same_stroke_width() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let ctx = egui::Context::default();
+            apply_egui_style(&ctx, &theme);
+            let w = ctx.global_style().visuals.widgets.clone();
+            let rest = w.inactive.bg_stroke.width;
+            for state in [w.hovered, w.active, w.open] {
+                assert_eq!(state.bg_stroke.width, rest);
+            }
+        }
     }
 
     #[test]
@@ -916,84 +953,40 @@ pub fn refresh_theme_system(
     *theme = resolve_theme(prefs.theme);
 }
 
-const INTER_MEDIUM: &[u8] = include_bytes!("../assets/Inter-Medium.ttf");
-const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/Inter-SemiBold.ttf");
+const GEIST_MEDIUM: &[u8] = include_bytes!("../assets/Geist-Medium.ttf");
+const GEIST_SEMIBOLD: &[u8] = include_bytes!("../assets/Geist-SemiBold.ttf");
+const GEIST_MONO_MEDIUM: &[u8] = include_bytes!("../assets/GeistMono-Medium.ttf");
 
-pub const INTER_SEMIBOLD_FAMILY: &str = "InterSemiBold";
+pub const SEMIBOLD_FAMILY: &str = "GeistSemiBold";
 
+/// Geist Medium (proportional), Geist SemiBold (`SEMIBOLD_FAMILY`) and Geist
+/// Mono Medium (monospace), each ahead of egui's built-in fonts, which stay as
+/// glyph fallbacks.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-
-    let inter_medium = "InterMedium".to_string();
-    fonts.font_data.insert(
-        inter_medium.clone(),
-        std::sync::Arc::new(egui::FontData::from_static(INTER_MEDIUM)),
-    );
-    fonts.font_data.insert(
-        INTER_SEMIBOLD_FAMILY.to_string(),
-        std::sync::Arc::new(egui::FontData::from_static(INTER_SEMIBOLD)),
-    );
-
-    fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .insert(0, inter_medium);
-
-    fonts.families.insert(
-        egui::FontFamily::Name(INTER_SEMIBOLD_FAMILY.into()),
-        vec![INTER_SEMIBOLD_FAMILY.to_string()],
-    );
-
-    if let Some(bytes) = load_system_monospace() {
-        let name = "system_mono".to_string();
+    let mut add = |name: &str, bytes: &'static [u8], family: egui::FontFamily| {
         fonts.font_data.insert(
-            name.clone(),
-            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            name.to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(bytes)),
         );
         fonts
             .families
-            .entry(egui::FontFamily::Monospace)
+            .entry(family)
             .or_default()
-            .insert(0, name);
-    }
-
+            .insert(0, name.to_owned());
+    };
+    add("GeistMedium", GEIST_MEDIUM, egui::FontFamily::Proportional);
+    add(
+        "GeistMonoMedium",
+        GEIST_MONO_MEDIUM,
+        egui::FontFamily::Monospace,
+    );
+    add(
+        SEMIBOLD_FAMILY,
+        GEIST_SEMIBOLD,
+        egui::FontFamily::Name(SEMIBOLD_FAMILY.into()),
+    );
     ctx.set_fonts(fonts);
-}
-
-fn load_first_existing(paths: &[&str]) -> Option<Vec<u8>> {
-    for p in paths {
-        if let Ok(bytes) = std::fs::read(p) {
-            return Some(bytes);
-        }
-    }
-    None
-}
-
-fn load_system_monospace() -> Option<Vec<u8>> {
-    // Monaco reads with a slightly heavier stroke than SFNSMono.ttf (which is
-    // the Light weight on macOS and looks anemic at body sizes), so prefer it
-    // for inspector readouts. Fall back to SFNSMono if Monaco is missing.
-    #[cfg(target_os = "macos")]
-    let paths: &[&str] = &[
-        "/System/Library/Fonts/Monaco.ttf",
-        "/System/Library/Fonts/SFNSMono.ttf",
-    ];
-    #[cfg(target_os = "windows")]
-    let paths: &[&str] = &[
-        "C:\\Windows\\Fonts\\consola.ttf",
-        "C:\\Windows\\Fonts\\cour.ttf",
-    ];
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let paths: &[&str] = &[
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-        "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
-        "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf",
-        "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
-    ];
-    load_first_existing(paths)
 }
 
 pub fn apply_egui_style(ctx: &egui::Context, theme: &Theme) {
@@ -1020,15 +1013,14 @@ pub fn apply_egui_style(ctx: &egui::Context, theme: &Theme) {
 
     visuals.widgets.inactive.bg_fill = theme.surface;
     visuals.widgets.inactive.weak_bg_fill = theme.surface;
-    visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+    // egui insets a button's content by its *state's* `bg_stroke` width, so
+    // every interactive state keeps the same width or controls resize on hover.
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(stroke::NORMAL, theme.border);
     visuals.widgets.inactive.fg_stroke = egui::Stroke::new(stroke::NORMAL, theme.text);
     visuals.widgets.inactive.corner_radius = r_sm;
 
     visuals.widgets.hovered.bg_fill = theme.surface_hover;
     visuals.widgets.hovered.weak_bg_fill = theme.surface_hover;
-    // Softer hover stroke — the inspector panel resize handle picks this up, and the
-    // saturated accent_dim ring read as a hard line. `border` keeps the hint
-    // without flashing.
     visuals.widgets.hovered.bg_stroke = egui::Stroke::new(stroke::NORMAL, theme.border);
     visuals.widgets.hovered.fg_stroke = egui::Stroke::new(stroke::NORMAL, theme.text);
     visuals.widgets.hovered.corner_radius = r_sm;
@@ -1041,6 +1033,8 @@ pub fn apply_egui_style(ctx: &egui::Context, theme: &Theme) {
 
     visuals.widgets.open.bg_fill = theme.surface_hover;
     visuals.widgets.open.weak_bg_fill = theme.surface_hover;
+    visuals.widgets.open.bg_stroke = egui::Stroke::new(stroke::NORMAL, theme.border);
+    visuals.widgets.open.fg_stroke = egui::Stroke::new(stroke::NORMAL, theme.text);
     visuals.widgets.open.corner_radius = r_sm;
 
     visuals.selection.bg_fill = theme.accent_dim;
@@ -1069,7 +1063,7 @@ pub fn apply_egui_style(ctx: &egui::Context, theme: &Theme) {
     style.interaction.show_tooltips_only_when_still = true;
 
     use egui::{FontFamily, FontId, TextStyle};
-    let semibold = FontFamily::Name(INTER_SEMIBOLD_FAMILY.into());
+    let semibold = FontFamily::Name(SEMIBOLD_FAMILY.into());
     style.text_styles.insert(
         TextStyle::Heading,
         FontId::new(font::HEADING, semibold.clone()),
@@ -1091,14 +1085,4 @@ pub fn apply_egui_style(ctx: &egui::Context, theme: &Theme) {
         FontId::new(font::BODY, FontFamily::Monospace),
     );
     ctx.set_global_style(style);
-
-    // Disable shape feathering. bevy_egui 0.39's fragment shader runs the
-    // gamma→linear conversion on egui's *premultiplied* vertex colors, so a
-    // feathered edge with coverage `a` contributes ~linear(c)·a^2.4 instead of
-    // linear(c)·a. With a^2.4 < a the edge under-paints while the premultiplied
-    // blend still subtracts (1-a) of the destination — a dark fringe on
-    // anti-aliased rounded corners, worst on light fills over darker panels.
-    // Killing feathering removes those partial-alpha shape edges; text keeps
-    // its anti-aliasing via the font texture's own alpha, which is unaffected.
-    ctx.tessellation_options_mut(|to| to.feathering = false);
 }

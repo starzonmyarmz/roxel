@@ -84,9 +84,6 @@ pub mod space {
     pub const FLOAT_GAP: f32 = 16.0;
     pub const POPOVER_TOP: f32 = 60.0; // search popovers' offset below the window top
     pub const PANEL_INSET: f32 = 12.0; // inspector content inset from the panel edges
-    /// Horizontal indent that aligns a row under `size::PREFS_LABEL`.
-    /// Equals `size::PREFS_LABEL.x + XS`.
-    pub const PREFS_INDENT: f32 = 76.0;
 }
 
 /// `item_spacing` Vec2s. Used inside `ui.scope` blocks that need to override
@@ -103,10 +100,10 @@ pub mod gap {
 pub mod pad {
     use super::Vec2;
     pub const NONE: Vec2 = Vec2::new(0.0, 0.0); // icon-only buttons
-    pub const BUTTON: Vec2 = Vec2::new(12.0, 4.0); // chip_button
+    pub const SEGMENT: Vec2 = Vec2::new(12.0, 4.0); // segmented control segment
     pub const MENU: Vec2 = Vec2::new(8.0, 8.0); // popover menu items (… palette actions)
     pub const DEFAULT: Vec2 = Vec2::new(12.0, 8.0); // global default
-    pub const DIALOG: Vec2 = Vec2::new(16.0, 8.0); // modal action buttons
+    pub const DIALOG: Vec2 = Vec2::new(12.0, 4.0); // modal action buttons: chip height, body text
     pub const MODAL: Vec2 = Vec2::new(20.0, 16.0); // modal window / new-project inner margin
     pub const SEARCH: Vec2 = Vec2::new(14.0, 12.0); // command palette + switcher search frame
     pub const TOAST: Vec2 = Vec2::new(14.0, 10.0); // toast card inner margin
@@ -147,7 +144,7 @@ pub mod swatch {
     pub const PREVIEW: Vec2 = Vec2::new(24.0, 24.0); // standalone editable color swatches (canvas/shot bg)
     pub const PREVIEW_SM: Vec2 = Vec2::new(12.0, 12.0); // switcher row preview swatches — square
     pub const TOOL: Vec2 = Vec2::new(28.0, 28.0); // shape picker option cell
-    pub const HERO_HEIGHT: f32 = 56.0; // foreground colour swatch height
+    pub const WELL: Vec2 = Vec2::new(32.0, 32.0); // inspector foreground colour well
 }
 
 /// Stroke widths. Hairline borders, accent rings, etc.
@@ -165,7 +162,10 @@ pub mod size {
     pub const ICON_BUTTON: Vec2 = Vec2::new(28.0, 26.0); // icon_only_button min
     pub const ACTION_ROW_HEIGHT: f32 = 26.0; // default interact height, select_dropdown rows
     pub const DROPDOWN_HEIGHT: f32 = 28.0; // select_dropdown trigger
-    pub const PREFS_LABEL: Vec2 = Vec2::new(72.0, 20.0);
+    pub const PREFS_LABEL: Vec2 = Vec2::new(88.0, 20.0);
+    pub const CHECKBOX: f32 = 16.0; // checkbox square
+    pub const SLIDER_RAIL: f32 = 4.0; // slider track thickness
+    pub const SLIDER_KNOB: f32 = 16.0; // slider knob diameter
     pub const CMD_PALETTE_ROW: f32 = 30.0;
     pub const CMD_PALETTE_HEADER_ROW: f32 = 24.0; // palette switcher group header
     pub const COLOR_AREA: f32 = 220.0; // picker saturation/brightness square
@@ -180,9 +180,7 @@ pub mod width {
     pub const TOP_BAR_MENU: f32 = 180.0; // Import / Export submenus
     pub const SIDE_PANEL: f32 = 244.0; // left inspector
     pub const SIDE_PANEL_MAX: f32 = 468.0; // left inspector drag-resize ceiling
-    pub const MODAL_PREFS: f32 = 340.0;
-    /// Right-hand control width inside a Preferences row (`MODAL_PREFS` minus
-    /// the label column and modal margins).
+    pub const MODAL_PREFS: f32 = 468.0;
     pub const PREFS_DROPDOWN: f32 = 200.0;
     /// Three-button confirm modals (unsaved changes, discard palette edits),
     /// wide enough for all three actions on one row.
@@ -201,6 +199,7 @@ pub mod width {
     pub const CATEGORY_CHIP: f32 = 56.0; // command palette category column
     pub const TOOLTIP: f32 = 240.0;
     pub const SLIDER: f32 = 160.0;
+    pub const SLIDER_VALUE: f32 = 48.0; // slider readout column
     pub const FIELD_MIN: f32 = 40.0; // narrowest text field (picker channels)
     pub const RENAME_FIELD_MIN: f32 = 60.0;
     pub const TOAST: f32 = 360.0;
@@ -222,6 +221,7 @@ pub mod alpha {
     pub const VIGNETTE_DARK: u8 = 28;
     pub const STATUS_TINT: u8 = 36; // toast status color blended into the panel
     pub const ACCENT_WASH: u8 = 46; // selected tool fill: accent blended into the panel
+    pub const ACCENT_HOVER: u8 = 36; // hovered accent button: text blended into the accent
     pub const OVERLAY_BUTTON: u8 = 56; // dark disc behind a button on an image
     pub const OVERLAY_BUTTON_HOVER: u8 = 96;
     pub const DRAG_SHADOW: u8 = 70; // drop shadow under a dragged swatch
@@ -333,7 +333,7 @@ mod tests {
         let vecs = [
             ("gap::TIGHT", gap::TIGHT),
             ("gap::DEFAULT", gap::DEFAULT),
-            ("pad::BUTTON", pad::BUTTON),
+            ("pad::SEGMENT", pad::SEGMENT),
             ("pad::MENU", pad::MENU),
             ("pad::DEFAULT", pad::DEFAULT),
             ("pad::DIALOG", pad::DIALOG),
@@ -342,6 +342,7 @@ mod tests {
             ("pad::TOAST", pad::TOAST),
             ("pad::COACHMARK", pad::COACHMARK),
             ("swatch::RECENT", swatch::RECENT),
+            ("swatch::WELL", swatch::WELL),
             ("swatch::PALETTE", swatch::PALETTE),
             ("swatch::PREVIEW", swatch::PREVIEW),
             ("swatch::PREVIEW_SM", swatch::PREVIEW_SM),
@@ -362,13 +363,11 @@ mod tests {
             space::FLOAT_GAP,
             space::POPOVER_TOP,
             space::PANEL_INSET,
-            space::PREFS_INDENT,
             icon::XS,
             icon::SM,
             icon::MD,
             icon::LG,
             icon::HERO,
-            swatch::HERO_HEIGHT,
             size::RULE_HEIGHT,
             size::ACTION_ROW_HEIGHT,
             size::DROPDOWN_HEIGHT,
@@ -378,6 +377,9 @@ mod tests {
             size::PICKER_HANDLE,
             size::COACHMARK_CLOSE,
             size::PAGE_DOT,
+            size::CHECKBOX,
+            size::SLIDER_RAIL,
+            size::SLIDER_KNOB,
             width::TOP_BAR_MENU,
             width::SIDE_PANEL,
             width::SIDE_PANEL_MAX,
@@ -394,6 +396,7 @@ mod tests {
             width::CATEGORY_CHIP,
             width::TOOLTIP,
             width::SLIDER,
+            width::SLIDER_VALUE,
             width::FIELD_MIN,
             width::RENAME_FIELD_MIN,
             width::TOAST,
@@ -469,10 +472,5 @@ mod tests {
         assert!(alpha::VIGNETTE_LIGHT < alpha::VIGNETTE_DARK);
         assert_eq!(alpha::unit(255), 1.0);
         assert_eq!(alpha::unit(0), 0.0);
-    }
-
-    #[test]
-    fn prefs_indent_matches_label_row() {
-        assert_eq!(space::PREFS_INDENT, size::PREFS_LABEL.x + space::XS);
     }
 }

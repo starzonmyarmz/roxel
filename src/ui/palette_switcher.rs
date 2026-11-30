@@ -146,7 +146,7 @@ fn header_row(ui: &mut egui::Ui, theme: &Theme, label: &str) {
         label,
         egui::FontId::new(
             font::BODY,
-            egui::FontFamily::Name(crate::theme::INTER_SEMIBOLD_FAMILY.into()),
+            egui::FontFamily::Name(crate::theme::SEMIBOLD_FAMILY.into()),
         ),
         theme.text,
     );

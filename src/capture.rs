@@ -17,16 +17,19 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
 use bevy::window::PrimaryWindow;
+use bevy_egui::input::EguiInputEvent;
+use bevy_egui::{PrimaryEguiContext, egui};
 use bevy_panorbit_camera::PanOrbitCamera;
 use roxel::grid::VoxelGrid;
 
 use crate::GridResource;
+use crate::actions::{Action, ActionQueue, Origin};
 use crate::camera::ViewportRect;
 use crate::onboarding::OnboardingAnchors;
 use crate::shot::{GradientMode, ResPreset, ShotPanel, ShotParams, ShotRequest, ShotSession};
 use crate::snapshot::PngWrites;
 use crate::theme::{Preferences, ThemePref};
-use crate::ui::{ToastKind, Toasts, UnsavedGuard};
+use crate::ui::{GuardedAction, ToastKind, Toasts, UnsavedGuard};
 
 pub const ENV_VAR: &str = "ROXEL_CAPTURE";
 
@@ -93,6 +96,12 @@ pub struct CaptureArgs {
     pub framing: Framing,
     pub detail: Option<Detail>,
     pub shot: ShotParams,
+    /// Surface to open before the shot, for checking UI.
+    pub open: Option<Surface>,
+    /// Pointer position in window points, held for the whole capture.
+    pub hover: Option<Vec2>,
+    /// Wheel scroll in points, sent once under `hover`.
+    pub scroll: f32,
 }
 
 /// The capture requested by this process's flags, or `None` for a normal
@@ -135,6 +144,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<CaptureArgs, Stri
     let mut zoom = None;
     let mut shot = ShotParams::default();
     let mut window_flags = Vec::new();
+    let mut open = None;
+    let mut hover = None;
+    let mut scroll = 0.0;
     let mut shot_flags = Vec::new();
 
     while let Some(arg) = args.next() {
@@ -170,6 +182,32 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<CaptureArgs, Stri
                     "dark" => ThemePref::Dark,
                     _ => return Err(format!("--theme takes light or dark, not {v}")),
                 };
+                window_flags.push(arg);
+            }
+            "--open" => {
+                open = Some(match v {
+                    "preferences" => Surface::Action(Action::Preferences),
+                    "shortcuts" => Surface::Action(Action::ShowShortcuts),
+                    "about" => Surface::Action(Action::About),
+                    "commands" => Surface::Action(Action::ShowCommandPalette),
+                    "palettes" => Surface::Action(Action::SwitchPalette),
+                    "shot" => Surface::Action(Action::ExportShot),
+                    "quit-confirm" => Surface::QuitConfirm,
+                    _ => {
+                        return Err(format!(
+                            "--open takes preferences, shortcuts, about, commands, palettes, shot or quit-confirm, not {v}"
+                        ));
+                    }
+                });
+                window_flags.push(arg);
+            }
+            "--hover" => {
+                let [x, y] = numbers(flag, v)?;
+                hover = Some(Vec2::new(x, y));
+                window_flags.push(arg);
+            }
+            "--scroll" => {
+                scroll = number(flag, v)?;
                 window_flags.push(arg);
             }
             "--pitch" | "--size" | "--fill" | "--mass" | "--nudge" | "--focus"
@@ -272,6 +310,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<CaptureArgs, Stri
         framing,
         detail,
         shot,
+        open,
+        hover,
+        scroll,
     })
 }
 
@@ -560,15 +601,67 @@ pub struct ShotParts<'w> {
     png_writes: Res<'w, PngWrites>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Surface {
+    Action(Action),
+    /// The unsaved-changes confirm for Quit, which no action opens on a clean
+    /// document.
+    QuitConfirm,
+}
+
+#[derive(SystemParam)]
+pub struct UiProbe<'w, 's> {
+    actions: ResMut<'w, ActionQueue>,
+    guard: ResMut<'w, UnsavedGuard>,
+    input: MessageWriter<'w, EguiInputEvent>,
+    context: Query<'w, 's, Entity, With<PrimaryEguiContext>>,
+}
+
+impl UiProbe<'_, '_> {
+    fn send(&mut self, event: egui::Event) {
+        if let Ok(context) = self.context.single() {
+            self.input.write(EguiInputEvent { context, event });
+        }
+    }
+
+    /// Opens the requested surface once, then keeps the pointer parked and
+    /// scrolls once the surface has had a few frames to lay out.
+    fn drive(&mut self, args: &CaptureArgs, frames_left: u32) {
+        if frames_left == SETTLE_FRAMES {
+            match args.open {
+                Some(Surface::Action(action))
+                    if !self.actions.0.iter().any(|(a, _)| *a == action) =>
+                {
+                    self.actions.push(action, Origin::Ui);
+                }
+                Some(Surface::QuitConfirm) => {
+                    self.guard.confirming = Some(GuardedAction::Quit);
+                }
+                _ => {}
+            }
+        }
+        let Some(p) = args.hover else { return };
+        self.send(egui::Event::PointerMoved(egui::pos2(p.x, p.y)));
+        if frames_left == SETTLE_FRAMES / 2 && args.scroll != 0.0 {
+            self.send(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -args.scroll),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn capture_system(
     mut commands: Commands,
     mut cap: ResMut<Capture>,
     grid: Res<GridResource>,
     mut toasts: ResMut<Toasts>,
-    guard: Res<UnsavedGuard>,
     mut view: CaptureView,
     mut shot: ShotParts,
+    mut probe: UiProbe,
     mut exit: MessageWriter<AppExit>,
 ) {
     if matches!(cap.phase, Phase::Exiting) {
@@ -589,7 +682,7 @@ pub fn capture_system(
         ));
     }
 
-    let loaded = guard.is_idle() && !grid.dirty && grid.total_count > 0;
+    let loaded = probe.guard.is_idle() && !grid.dirty && grid.total_count > 0;
     match std::mem::take(&mut cap.phase) {
         Phase::Loading if !loaded => cap.phase = Phase::Loading,
         Phase::Loading if cap.args.mode == Mode::Shot => {
@@ -602,6 +695,7 @@ pub fn capture_system(
             cap.phase = settle(&mut cap, &mut view, None);
         }
         Phase::Settling { layout, frames } => {
+            probe.drive(&cap.args, frames);
             cap.phase = settle(&mut cap, &mut view, Some((layout, frames)));
             if let Phase::Settling { frames: 0, .. } = cap.phase {
                 commands
@@ -737,6 +831,19 @@ mod tests {
 
     fn args(s: &str) -> Result<CaptureArgs, String> {
         parse(s.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn parses_ui_probe_flags() {
+        let a =
+            args("s.rox --capture o.png --open shortcuts --hover 640,400 --scroll 200").unwrap();
+        assert_eq!(a.open, Some(Surface::Action(Action::ShowShortcuts)));
+        assert_eq!(a.hover, Some(Vec2::new(640.0, 400.0)));
+        assert_eq!(a.scroll, 200.0);
+        let plain = args("s.rox --capture o.png").unwrap();
+        assert_eq!((plain.open, plain.hover, plain.scroll), (None, None, 0.0));
+        assert!(args("s.rox --capture o.png --open nope").is_err());
+        assert!(args("s.rox --export-shot o.png --open preferences").is_err());
     }
 
     fn tower() -> Vec<IVec3> {
