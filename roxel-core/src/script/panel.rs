@@ -87,21 +87,12 @@ pub fn panel_rows(
             color: cx.color,
             palette: &cx.palette,
         };
-        let out = (|| {
+        let out = host.call_sync(&ctx, file, "panel.rows", "rows", || {
             let panel: Object = plugin.get("panel")?;
             let rows: Function = panel.get("rows")?;
             let js_ctx = build_ctx(&ctx, &grid, None, &view, None)?;
             rows.call::<_, Value>((This(panel), js_ctx))
-        })()
-        .catch(&ctx);
-        let out = host
-            .check(&ctx, file, out.map_err(Into::into))
-            .map_err(load_to_run)?;
-        if out.is_promise() {
-            return Err(ScriptError::Run(format!(
-                "{file}: panel.rows returned a Promise; rows() must be synchronous"
-            )));
-        }
+        })?;
         let rows = read_rows(&ctx, file, &manifest, out);
         host.check(&ctx, file, rows).map_err(load_to_run)
     });
@@ -246,6 +237,17 @@ mod tests {
 
     fn rows_of(grid: &mut VoxelGrid, body: &str) -> Result<Vec<Row>, ScriptError> {
         panel_rows("p.js", &plugin(body), grid, &PanelCtx::default())
+    }
+
+    #[test]
+    fn rows_that_return_a_promise_are_refused() {
+        let err = rows_of(&mut VoxelGrid::default(), "return Promise.resolve([]);").unwrap_err();
+        assert_eq!(
+            err,
+            ScriptError::Run(
+                "p.js: panel.rows returned a Promise; rows() must be synchronous".into()
+            )
+        );
     }
 
     #[test]

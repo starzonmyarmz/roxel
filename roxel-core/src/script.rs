@@ -211,20 +211,11 @@ pub fn run(
             color: cx.color,
             palette: &cx.palette,
         };
-        let out = (|| {
+        let what = format!("command \"{}\"", cx.command);
+        host.call_sync(&ctx, file, &what, "run", || {
             let js_ctx = build_ctx(&ctx, &grid, Some(&staged), &view, Some(&params))?;
             run_fn.call::<_, Value>((js_ctx,))
-        })()
-        .catch(&ctx);
-        let out = host
-            .check(&ctx, file, out.map_err(Into::into))
-            .map_err(load_to_run)?;
-        if out.is_promise() {
-            return Err(ScriptError::Run(format!(
-                "{file}: command \"{}\" returned a Promise; run() must be synchronous",
-                cx.command
-            )));
-        }
+        })?;
         Ok(())
     });
     if staged.borrow().overflowed {
@@ -395,6 +386,28 @@ impl Host {
             return Err(ScriptError::MemoryLimit(self.limits.memory));
         }
         Err(ScriptError::Load(describe(ctx, file, caught)))
+    }
+
+    /// Calls into the plugin and checks the call finished synchronously.
+    /// `what` and `func` name the call in the error.
+    fn call_sync<'js>(
+        &self,
+        ctx: &Ctx<'js>,
+        file: &str,
+        what: &str,
+        func: &str,
+        call: impl FnOnce() -> rquickjs::Result<Value<'js>>,
+    ) -> Result<Value<'js>, ScriptError> {
+        let out = call().catch(ctx);
+        let out = self
+            .check(ctx, file, out.map_err(Into::into))
+            .map_err(load_to_run)?;
+        if out.is_promise() {
+            return Err(ScriptError::Run(format!(
+                "{file}: {what} returned a Promise; {func}() must be synchronous"
+            )));
+        }
+        Ok(out)
     }
 
     /// A script can catch the out-of-memory error and return normally.
@@ -1111,6 +1124,17 @@ mod tests {
 
     fn run_body(grid: &mut VoxelGrid, body: &str) -> Result<Vec<Edit>, ScriptError> {
         run("test.js", &plugin(body), grid, &ctx("go"))
+    }
+
+    #[test]
+    fn a_run_that_returns_a_promise_is_refused() {
+        let err = run_body(&mut VoxelGrid::default(), "return Promise.resolve();").unwrap_err();
+        assert_eq!(
+            err,
+            ScriptError::Run(
+                "test.js: command \"go\" returned a Promise; run() must be synchronous".into()
+            )
+        );
     }
 
     #[test]
