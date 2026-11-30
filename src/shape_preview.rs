@@ -34,7 +34,6 @@ pub fn spawn_shape_preview(
         base_color: Color::WHITE.with_alpha(alpha::unit(alpha::GHOST)),
         unlit: true,
         alpha_mode: AlphaMode::Blend,
-        cull_mode: None,
         ..default()
     });
     commands.spawn((
@@ -253,7 +252,7 @@ fn silhouette_segments(cells: &[IVec3]) -> Vec<(Vec3, Vec3)> {
     out
 }
 
-/// Per-vertex RGBA colors (24 verts/cell, six faces × four corners) sampled
+/// Per-vertex RGBA colors matching [`build_cubes_mesh`]'s vertices, sampled
 /// deterministically from `pool` so the dithered preview matches what
 /// `shape_commit` will write. Linear-space — Bevy expects linear vertex
 /// colors (sRGB tonemapped at the final blit, see mesh::srgb_to_linear).
@@ -262,104 +261,110 @@ pub(crate) fn build_cube_vertex_colors(
     pool: &[roxel::grid::Color8],
     mirror: &crate::mirror::Mirror,
 ) -> Vec<[f32; 4]> {
-    let mut out = Vec::with_capacity(cells.len() * 24);
-    for c in cells {
-        let s = sample_color(mirror.color_key(*c), pool);
-        let lin = [
-            srgb_to_linear(s[0] as f32 / 255.0),
-            srgb_to_linear(s[1] as f32 / 255.0),
-            srgb_to_linear(s[2] as f32 / 255.0),
-            1.0,
-        ];
-        for _ in 0..24 {
-            out.push(lin);
-        }
-    }
-    out
+    exposed_faces(cells)
+        .into_iter()
+        .flat_map(|(c, _)| {
+            let s = sample_color(mirror.color_key(c), pool);
+            let lin = [
+                srgb_to_linear(s[0] as f32 / 255.0),
+                srgb_to_linear(s[1] as f32 / 255.0),
+                srgb_to_linear(s[2] as f32 / 255.0),
+                1.0,
+            ];
+            [lin; 4]
+        })
+        .collect()
+}
+
+/// Each face of `cells` not shared with another cell, as (cell, index into
+/// `FACES`). Shared faces are coplanar pairs inside the ghost that would
+/// z-fight and stack translucency.
+fn exposed_faces(cells: &[IVec3]) -> Vec<(IVec3, usize)> {
+    let set: HashSet<IVec3> = cells.iter().copied().collect();
+    cells
+        .iter()
+        .flat_map(|&c| (0..FACES.len()).map(move |f| (c, f)))
+        .filter(|&(c, f)| {
+            let n = FACES[f].0;
+            !set.contains(&(c + IVec3::new(n[0] as i32, n[1] as i32, n[2] as i32)))
+        })
+        .collect()
 }
 
 pub(crate) fn build_cubes_mesh(cells: &[IVec3]) -> (Vec<[f32; 3]>, Vec<[f32; 3]>, Vec<u32>) {
-    let mut pos = Vec::with_capacity(cells.len() * 24);
-    let mut nor = Vec::with_capacity(cells.len() * 24);
-    let mut idx = Vec::with_capacity(cells.len() * 36);
-    const FACES: [([f32; 3], [[f32; 3]; 4]); 6] = [
-        (
-            [1.0, 0.0, 0.0],
-            [
-                [1.0, 0.0, 0.0],
-                [1.0, 0.0, 1.0],
-                [1.0, 1.0, 1.0],
-                [1.0, 1.0, 0.0],
-            ],
-        ),
-        (
-            [-1.0, 0.0, 0.0],
-            [
-                [0.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0],
-                [0.0, 1.0, 1.0],
-                [0.0, 0.0, 1.0],
-            ],
-        ),
-        (
-            [0.0, 1.0, 0.0],
-            [
-                [0.0, 1.0, 0.0],
-                [1.0, 1.0, 0.0],
-                [1.0, 1.0, 1.0],
-                [0.0, 1.0, 1.0],
-            ],
-        ),
-        (
-            [0.0, -1.0, 0.0],
-            [
-                [0.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0],
-                [1.0, 0.0, 1.0],
-                [1.0, 0.0, 0.0],
-            ],
-        ),
-        (
-            [0.0, 0.0, 1.0],
-            [
-                [0.0, 0.0, 1.0],
-                [0.0, 1.0, 1.0],
-                [1.0, 1.0, 1.0],
-                [1.0, 0.0, 1.0],
-            ],
-        ),
-        (
-            [0.0, 0.0, -1.0],
-            [
-                [0.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                [1.0, 1.0, 0.0],
-                [0.0, 1.0, 0.0],
-            ],
-        ),
-    ];
-    for c in cells {
-        let base = [c.x as f32, c.y as f32, c.z as f32];
-        for (n, corners) in FACES.iter() {
-            let start = pos.len() as u32;
-            for corner in corners {
-                pos.push([
-                    base[0] + corner[0],
-                    base[1] + corner[1],
-                    base[2] + corner[2],
-                ]);
-                nor.push(*n);
-            }
-            idx.push(start);
-            idx.push(start + 1);
-            idx.push(start + 2);
-            idx.push(start);
-            idx.push(start + 2);
-            idx.push(start + 3);
+    let faces = exposed_faces(cells);
+    let mut pos = Vec::with_capacity(faces.len() * 4);
+    let mut nor = Vec::with_capacity(faces.len() * 4);
+    let mut idx = Vec::with_capacity(faces.len() * 6);
+    for (c, f) in faces {
+        let (n, corners) = &FACES[f];
+        let base = c.as_vec3();
+        let start = pos.len() as u32;
+        for corner in corners {
+            pos.push((base + Vec3::from_array(*corner)).to_array());
+            nor.push(*n);
         }
+        idx.extend([start, start + 2, start + 1, start, start + 3, start + 2]);
     }
     (pos, nor, idx)
 }
+
+const FACES: [([f32; 3], [[f32; 3]; 4]); 6] = [
+    (
+        [1.0, 0.0, 0.0],
+        [
+            [1.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [1.0, 1.0, 0.0],
+        ],
+    ),
+    (
+        [-1.0, 0.0, 0.0],
+        [
+            [0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [0.0, 0.0, 1.0],
+        ],
+    ),
+    (
+        [0.0, 1.0, 0.0],
+        [
+            [0.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ],
+    ),
+    (
+        [0.0, -1.0, 0.0],
+        [
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+        ],
+    ),
+    (
+        [0.0, 0.0, 1.0],
+        [
+            [0.0, 0.0, 1.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [1.0, 0.0, 1.0],
+        ],
+    ),
+    (
+        [0.0, 0.0, -1.0],
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ],
+    ),
+];
 
 #[cfg(test)]
 mod tests {
@@ -406,6 +411,34 @@ mod tests {
     }
 
     #[test]
+    fn build_cubes_mesh_winds_front_faces_counter_clockwise() {
+        let (pos, nor, idx) = build_cubes_mesh(&[IVec3::ZERO]);
+        for tri in idx.chunks(3) {
+            let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| Vec3::from_array(pos[i as usize]));
+            let n = Vec3::from_array(nor[tri[0] as usize]);
+            assert!(
+                (b - a).cross(c - a).dot(n) > 0.0,
+                "triangle {tri:?} faces inward"
+            );
+        }
+    }
+
+    #[test]
+    fn build_cubes_mesh_skips_faces_shared_between_cells() {
+        let (pos, _, idx) = build_cubes_mesh(&[IVec3::ZERO, IVec3::X]);
+        assert_eq!(pos.len(), 10 * 4);
+        assert_eq!(idx.len(), 10 * 6);
+        let on_seam = |q: &[[f32; 3]]| q.iter().all(|p| p[0] == 1.0);
+        assert!(!pos.chunks(4).any(on_seam));
+        let colors = build_cube_vertex_colors(
+            &[IVec3::ZERO, IVec3::X],
+            &[[255, 0, 0, 255]],
+            &crate::mirror::Mirror::default(),
+        );
+        assert_eq!(colors.len(), pos.len());
+    }
+
+    #[test]
     fn build_cubes_mesh_emits_six_quads_per_cell_at_its_offset() {
         let cells = [IVec3::new(0, 0, 0), IVec3::new(3, 1, -2)];
         let (pos, nor, idx) = build_cubes_mesh(&cells);
@@ -440,8 +473,9 @@ mod tests {
         let cells = block(3);
         let pool: Vec<Color8> = vec![[255, 0, 0, 255], [0, 128, 255, 255], [10, 200, 30, 255]];
         let colors = build_cube_vertex_colors(&cells, &pool, &crate::mirror::Mirror::default());
-        assert_eq!(colors.len(), cells.len() * 24);
-        for (n, &cell) in cells.iter().enumerate() {
+        let faces = exposed_faces(&cells);
+        assert_eq!(colors.len(), faces.len() * 4);
+        for (quad, &(cell, _)) in colors.chunks(4).zip(&faces) {
             let s = sample_color(cell, &pool);
             let expected = [
                 srgb_to_linear(s[0] as f32 / 255.0),
@@ -449,7 +483,7 @@ mod tests {
                 srgb_to_linear(s[2] as f32 / 255.0),
                 1.0,
             ];
-            assert!(colors[n * 24..(n + 1) * 24].iter().all(|c| *c == expected));
+            assert!(quad.iter().all(|c| *c == expected));
         }
     }
 
