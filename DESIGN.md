@@ -147,7 +147,7 @@ Use these instead of raw egui:
 | Scrolling list in a modal | `modal_scroll` (scrollbar and fades in the margin, dividers inset) |
 | Checkbox | `checkbox` |
 | Slider | `slider` |
-| Pick one of a few options | `segmented` (not radio buttons or toggle chips); `segmented_beside_swatch` when a color swatch follows |
+| Pick one of a few options | `segmented` (not radio buttons or toggle chips); `color_picker::auto_or_custom_color` for an "Auto / Custom" color |
 | Tool rail button | `tool_button` / `rail_button` |
 | Icon button | `icon_only_button` |
 | Dropdown | `select_dropdown` |

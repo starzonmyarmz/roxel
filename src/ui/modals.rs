@@ -72,31 +72,16 @@ pub fn draw_preferences(
             let color_space = prefs.color_space;
             widgets::section(ui, theme, "Canvas", |ui| {
                 widgets::prefs_row(ui, theme, "Background", |ui| {
-                    let mut custom = matches!(prefs.canvas_bg, CanvasBgPref::Custom(_));
-                    let options = [(false, "Match Theme"), (true, "Custom")];
-                    if widgets::segmented_beside_swatch(ui, theme, &mut custom, &options) {
-                        prefs.canvas_bg = if custom {
-                            CanvasBgPref::Custom(canvas_match_color(theme.mode))
-                        } else {
-                            CanvasBgPref::MatchTheme
-                        };
-                    }
-                    let mut shown = match prefs.canvas_bg {
-                        CanvasBgPref::Custom(rgb) => rgb,
-                        CanvasBgPref::MatchTheme => canvas_match_color(theme.mode),
-                    };
-                    ui.add_enabled_ui(custom, |ui| {
-                        color_picker::space_color_swatch(
-                            ui,
-                            theme,
-                            &mut shown,
-                            color_space,
-                            swatch::PREVIEW,
-                            radius::XS,
-                        );
-                    });
-                    if custom {
-                        prefs.canvas_bg = CanvasBgPref::Custom(shown);
+                    let mut bg = prefs.canvas_bg.custom();
+                    if color_picker::auto_or_custom_color(
+                        ui,
+                        theme,
+                        &mut bg,
+                        canvas_match_color(theme.mode),
+                        ["Match Theme", "Custom"],
+                        color_space,
+                    ) {
+                        prefs.canvas_bg = CanvasBgPref::from_custom(bg);
                     }
                 });
             });
@@ -533,26 +518,15 @@ pub fn draw_shot_panel(
                             );
                         });
                         widgets::prefs_row(ui, theme, "Color", |ui| {
-                            let mut custom = panel.params.bg_override.is_some();
-                            let options = [(false, "Auto"), (true, "Custom")];
-                            if widgets::segmented_beside_swatch(ui, theme, &mut custom, &options) {
-                                panel.params.bg_override = custom.then(|| panel.auto_bg());
-                            }
-                            let mut shown =
-                                panel.params.bg_override.unwrap_or_else(|| panel.auto_bg());
-                            ui.add_enabled_ui(custom, |ui| {
-                                color_picker::space_color_swatch(
-                                    ui,
-                                    theme,
-                                    &mut shown,
-                                    color_space,
-                                    swatch::PREVIEW,
-                                    radius::XS,
-                                );
-                            });
-                            if custom {
-                                panel.params.bg_override = Some(shown);
-                            }
+                            let auto = panel.auto_bg();
+                            color_picker::auto_or_custom_color(
+                                ui,
+                                theme,
+                                &mut panel.params.bg_override,
+                                auto,
+                                ["Auto", "Custom"],
+                                color_space,
+                            );
                         });
                         shot_slider(
                             ui,

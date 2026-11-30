@@ -8,7 +8,7 @@
 //! picker honours `Preferences.color_space`.
 
 use crate::theme::Theme;
-use crate::ui::tokens::{gap, height, size, space, stroke, width};
+use crate::ui::tokens::{gap, height, radius, size, space, stroke, swatch, width};
 use crate::ui::widgets;
 use bevy_egui::egui;
 use roxel::color_space::{ColorEditBuffer, ColorSpace};
@@ -314,5 +314,40 @@ pub fn space_color_swatch(
         .show(|ui| {
             changed = space_color_picker_temp(ui, rgb, space);
         });
+    changed
+}
+
+/// An "Auto / Custom" color row: a [`widgets::segmented`] choice between
+/// `labels`, then a swatch. `None` means auto: the swatch shows `auto` and is
+/// disabled. Switching to Custom starts from `auto`. Returns `true` on change.
+pub fn auto_or_custom_color(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    value: &mut Option<[u8; 3]>,
+    auto: [u8; 3],
+    labels: [&str; 2],
+    space: ColorSpace,
+) -> bool {
+    let mut custom = value.is_some();
+    let options = [(false, labels[0]), (true, labels[1])];
+    let w = ui.available_width() - swatch::PREVIEW.x - ui.spacing().item_spacing.x;
+    let mut changed = ui
+        .allocate_ui(egui::vec2(w, size::ACTION_ROW_HEIGHT), |ui| {
+            widgets::segmented(ui, theme, &mut custom, &options)
+        })
+        .inner;
+    if changed {
+        *value = custom.then_some(auto);
+    }
+    let mut shown = value.unwrap_or(auto);
+    let edited = ui
+        .add_enabled_ui(custom, |ui| {
+            space_color_swatch(ui, theme, &mut shown, space, swatch::PREVIEW, radius::XS)
+        })
+        .inner;
+    if edited && custom {
+        *value = Some(shown);
+        changed = true;
+    }
     changed
 }

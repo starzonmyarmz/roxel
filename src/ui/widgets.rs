@@ -3,7 +3,7 @@ use crate::actions::{Chord, KeyToken, Platform};
 use crate::theme::{SEMIBOLD_FAMILY, Theme};
 use crate::tools::{Tool, ToolState};
 use crate::ui::tokens::{
-    alpha, font, gap, height, icon, pad, radius, shadow, size, space, stroke, swatch, width,
+    alpha, font, gap, height, icon, pad, radius, shadow, size, space, stroke, width,
 };
 use bevy_egui::egui;
 use roxel::color_space::ColorSpace;
@@ -879,21 +879,6 @@ pub fn modal_heading(theme: &Theme, title: &str) -> egui::RichText {
         .family(egui::FontFamily::Name(SEMIBOLD_FAMILY.into()))
         .size(font::HEADING)
         .color(theme.text)
-}
-
-/// [`segmented`] that leaves room for a [`swatch::PREVIEW`] after it on the
-/// same row (an "Auto / Custom" choice with its color).
-pub fn segmented_beside_swatch<T: PartialEq + Copy>(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    current: &mut T,
-    options: &[(T, &str)],
-) -> bool {
-    let w = ui.available_width() - swatch::PREVIEW.x - ui.spacing().item_spacing.x;
-    ui.allocate_ui(egui::vec2(w, size::ACTION_ROW_HEIGHT), |ui| {
-        segmented(ui, theme, current, options)
-    })
-    .inner
 }
 
 /// Segmented control: pick one of a few `options`. A `surface` track with

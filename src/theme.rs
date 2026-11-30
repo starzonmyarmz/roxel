@@ -705,6 +705,14 @@ mod tests {
     }
 
     #[test]
+    fn canvas_bg_round_trips_through_its_custom_color() {
+        for pref in [CanvasBgPref::MatchTheme, CanvasBgPref::Custom([1, 2, 3])] {
+            assert_eq!(CanvasBgPref::from_custom(pref.custom()), pref);
+        }
+        assert_eq!(CanvasBgPref::MatchTheme.custom(), None);
+    }
+
+    #[test]
     fn preferences_loads_after_floor_fields_removed() {
         // Older preferences.ron carrying now-removed fields (`show_floor`,
         // `floor_color`, `show_walls`, `wall_color`) must still load. Serde
@@ -864,6 +872,19 @@ pub enum ThemePref {
 pub enum CanvasBgPref {
     MatchTheme,
     Custom([u8; 3]),
+}
+
+impl CanvasBgPref {
+    pub fn custom(self) -> Option<[u8; 3]> {
+        match self {
+            Self::MatchTheme => None,
+            Self::Custom(rgb) => Some(rgb),
+        }
+    }
+
+    pub fn from_custom(custom: Option<[u8; 3]>) -> Self {
+        custom.map_or(Self::MatchTheme, Self::Custom)
+    }
 }
 
 /// Per-mode default canvas color used when `CanvasBgPref::MatchTheme` is set.
