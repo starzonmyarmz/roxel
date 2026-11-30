@@ -134,10 +134,7 @@ impl Selection {
     /// double-clicked, not the AABB hull.
     pub fn voxel_count(&self, grid: &VoxelGrid) -> usize {
         if let Some(cells) = &self.cells {
-            return cells
-                .iter()
-                .filter(|p| grid.in_bounds(**p) && grid.get(**p).is_some())
-                .count();
+            return cells.iter().filter(|p| grid.get(**p).is_some()).count();
         }
         match self.aabb {
             Some(a) => a.voxel_count(grid),
@@ -174,11 +171,10 @@ pub fn clear_selection(grid: &mut VoxelGrid, history: &mut History, selection: &
     if selection.aabb.is_none() {
         return;
     }
+    let cells: Vec<IVec3> = selection.occupied(grid).map(|(p, _)| p).collect();
     history.begin();
-    for cell in selection.iter_cells() {
-        if grid.in_bounds(cell) && grid.get(cell).is_some() {
-            history.record(grid, cell, None);
-        }
+    for cell in cells {
+        history.record(grid, cell, None);
     }
     history.end();
 }
@@ -195,17 +191,8 @@ pub fn recolor_selection(
     if selection.aabb.is_none() {
         return Vec::new();
     }
-    history.begin();
-    let mut used: Vec<Color8> = Vec::new();
-    for cell in selection.iter_cells() {
-        if grid.in_bounds(cell) && grid.get(cell).is_some() {
-            let c = crate::tools::sample_color(cell, pool);
-            history.record(grid, cell, Some(c));
-            note_used(&mut used, c);
-        }
-    }
-    history.end();
-    used
+    let cells = selection.occupied(grid).map(|(p, _)| p).collect();
+    recolor_cells(grid, history, cells, pool)
 }
 
 /// Translate every non-empty voxel inside the selection AABB by `delta`,
@@ -940,6 +927,18 @@ mod tests {
         for cell in &touched {
             assert_eq!(grid.get(*cell), Some(red));
         }
+    }
+
+    #[test]
+    fn recolor_selection_to_the_same_color_is_a_no_op() {
+        let mut grid = VoxelGrid::default();
+        let red = [200, 0, 0, 255];
+        fill_grid(&mut grid, red, &[IVec3::new(1, 1, 1)]);
+        let s = SelectionAabb::from_corners(IVec3::ZERO, IVec3::splat(2));
+        let mut history = History::default();
+        let used = recolor_selection(&mut grid, &mut history, &aabb_selection(s), &[red]);
+        assert!(used.is_empty());
+        assert!(history.undo.is_empty());
     }
 
     #[test]
