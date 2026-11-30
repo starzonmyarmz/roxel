@@ -201,22 +201,18 @@ impl UnsavedGuard {
 /// while another dialog is in flight. Shared by the request resolver and the
 /// discard-confirm modal so every Open path funnels through one place.
 pub fn spawn_open(pending: &mut PendingDialog, start_dir: Option<PathBuf>) {
-    if pending.is_active() {
-        return;
-    }
-    pending.spawn(async move {
-        new_dialog(&start_dir)
-            .add_filter("Roxel project", &["rox"])
-            .pick_file()
-            .await
-            .map(|f| DialogResult::OpenProject(f.path().to_path_buf()))
-    });
+    spawn_import(
+        pending,
+        "Roxel project",
+        "rox",
+        DialogResult::OpenProject,
+        start_dir,
+    );
 }
 
-/// Spawn an async "Import…" file dialog: one filter (`label`/`ext`) and a
-/// picker, wrapping the chosen path with `wrap`. No-op while another dialog is
-/// in flight. Shared by the command palette, the macOS native menu, and the
-/// Win/Linux pill so every import path funnels through one spawn.
+/// Spawn an async pick-a-file dialog: one filter (`label`/`ext`), wrapping
+/// the chosen path with `wrap`. No-op while another dialog is in flight.
+/// Every open and import path funnels through it.
 pub fn spawn_import(
     pending: &mut PendingDialog,
     label: &'static str,
@@ -236,24 +232,25 @@ pub fn spawn_import(
     });
 }
 
-/// Spawn an async "Export…" save dialog: one filter (`label`/`ext`), a
-/// suggested `default_name`, wrapping the chosen path with `wrap`. No-op while
-/// another dialog is in flight. Shared sibling of [`spawn_import`].
+/// Spawn an async save dialog: one filter (`label`/`ext`), a suggested
+/// `default_name`, wrapping the chosen path with `wrap`. No-op while another
+/// dialog is in flight. Every save and export path funnels through it.
 pub fn spawn_export(
     pending: &mut PendingDialog,
     label: &'static str,
     ext: &'static str,
-    default_name: &'static str,
-    wrap: fn(PathBuf) -> DialogResult,
+    default_name: impl Into<String>,
+    wrap: impl FnOnce(PathBuf) -> DialogResult + Send + 'static,
     start_dir: Option<PathBuf>,
 ) {
     if pending.is_active() {
         return;
     }
+    let default_name = default_name.into();
     pending.spawn(async move {
         new_dialog(&start_dir)
             .add_filter(label, &[ext])
-            .set_file_name(default_name)
+            .set_file_name(&default_name)
             .save_file()
             .await
             .map(|f| wrap(f.path().to_path_buf()))
@@ -267,18 +264,15 @@ pub fn spawn_export_ase(
     colors: Vec<[u8; 4]>,
     start_dir: Option<PathBuf>,
 ) {
-    if pending.is_active() {
-        return;
-    }
-    let default_filename = format!("{}.ase", super::palette::sanitize_filename(&name));
-    pending.spawn(async move {
-        new_dialog(&start_dir)
-            .add_filter("Adobe Swatch Exchange", &["ase"])
-            .set_file_name(&default_filename)
-            .save_file()
-            .await
-            .map(|f| DialogResult::ExportAse(f.path().to_path_buf(), name, colors))
-    });
+    let default_name = format!("{}.ase", super::palette::sanitize_filename(&name));
+    spawn_export(
+        pending,
+        "Adobe Swatch Exchange",
+        "ase",
+        default_name,
+        move |path| DialogResult::ExportAse(path, name, colors),
+        start_dir,
+    );
 }
 
 /// Most-recent-first list of `.rox` paths the user has opened or saved.
@@ -337,18 +331,14 @@ pub fn spawn_save_as(
     current: &CurrentProjectPath,
     start_dir: Option<PathBuf>,
 ) {
-    if pending.is_active() {
-        return;
-    }
-    let suggested = save_as_default_name(current);
-    pending.spawn(async move {
-        new_dialog(&start_dir)
-            .add_filter("Roxel project", &["rox"])
-            .set_file_name(&suggested)
-            .save_file()
-            .await
-            .map(|f| DialogResult::SaveProject(f.path().to_path_buf()))
-    });
+    spawn_export(
+        pending,
+        "Roxel project",
+        "rox",
+        save_as_default_name(current),
+        DialogResult::SaveProject,
+        start_dir,
+    );
 }
 
 /// Save: writes to the last-saved path if one is known. Falls through to
