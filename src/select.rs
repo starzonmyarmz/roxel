@@ -50,6 +50,13 @@ impl SelectionAabb {
             && p.z <= self.max.z
     }
 
+    pub fn shifted(self, delta: IVec3) -> Self {
+        Self {
+            min: self.min + delta,
+            max: self.max + delta,
+        }
+    }
+
     pub fn extents(&self) -> IVec3 {
         self.max - self.min + IVec3::ONE
     }
@@ -97,6 +104,13 @@ impl Selection {
     pub fn set_cells(&mut self, cells: HashSet<IVec3>) {
         self.aabb = aabb_of_cells_iter(cells.iter().copied());
         self.cells = if cells.is_empty() { None } else { Some(cells) };
+    }
+
+    pub fn translate(&mut self, delta: IVec3) {
+        self.aabb = self.aabb.map(|a| a.shifted(delta));
+        if let Some(cells) = self.cells.as_mut() {
+            *cells = shift_cells(cells, delta);
+        }
     }
 
     pub fn contains(&self, p: IVec3) -> bool {
@@ -212,11 +226,8 @@ pub fn move_selection(
     let Some(aabb) = selection.aabb else {
         return false;
     };
-
-    let new_min = aabb.min + delta;
-    let new_max = aabb.max + delta;
     // Open world: only the floor is hard-bounded.
-    if new_min.y < 0 {
+    if aabb.min.y + delta.y < 0 {
         return false;
     }
 
@@ -226,29 +237,13 @@ pub fn move_selection(
     let occupied: Vec<(IVec3, Color8)> = selection.occupied(grid).collect();
 
     if occupied.is_empty() {
-        selection.aabb = Some(SelectionAabb {
-            min: new_min,
-            max: new_max,
-        });
-        if let Some(cells) = selection.cells.as_mut() {
-            *cells = cells.iter().map(|p| *p + delta).collect();
-        }
+        selection.translate(delta);
         return true;
     }
 
-    // Refuse when any destination collides with a voxel outside the moving
-    // set — the move must not destroy unrelated voxels in its path.
-    let source_set: std::collections::HashSet<(i32, i32, i32)> =
-        occupied.iter().map(|(p, _)| (p.x, p.y, p.z)).collect();
-    for (src, _) in &occupied {
-        let dst = *src + delta;
-        let key = (dst.x, dst.y, dst.z);
-        if source_set.contains(&key) {
-            continue;
-        }
-        if grid.get(dst).is_some() {
-            return false;
-        }
+    let sources: HashSet<IVec3> = occupied.iter().map(|(p, _)| *p).collect();
+    if move_collides(&sources, delta, |p| grid.get(p).is_some()) {
+        return false;
     }
 
     history.begin();
@@ -259,15 +254,25 @@ pub fn move_selection(
         history.record(grid, *src + delta, Some(*color));
     }
     history.end();
-
-    selection.aabb = Some(SelectionAabb {
-        min: new_min,
-        max: new_max,
-    });
-    if let Some(cells) = selection.cells.as_mut() {
-        *cells = cells.iter().map(|p| *p + delta).collect();
-    }
+    selection.translate(delta);
     true
+}
+
+pub fn shift_cells(cells: &HashSet<IVec3>, delta: IVec3) -> HashSet<IVec3> {
+    cells.iter().map(|p| *p + delta).collect()
+}
+
+/// True when moving `sources` by `delta` would land a voxel on an occupied
+/// cell outside the moving set, which the move must not destroy.
+pub fn move_collides(
+    sources: &HashSet<IVec3>,
+    delta: IVec3,
+    occupied: impl Fn(IVec3) -> bool,
+) -> bool {
+    sources
+        .iter()
+        .map(|p| *p + delta)
+        .any(|dst| !sources.contains(&dst) && occupied(dst))
 }
 
 /// Bucket fill: recolor the 6-connected region from `start` over cells equal to
@@ -927,6 +932,34 @@ mod tests {
         for cell in &touched {
             assert_eq!(grid.get(*cell), Some(red));
         }
+    }
+
+    #[test]
+    fn move_collides_ignores_cells_inside_the_moving_set() {
+        let sources = HashSet::from([IVec3::ZERO, IVec3::X]);
+        let blocker = IVec3::new(2, 0, 0);
+        let occupied = |p: IVec3| sources.contains(&p) || p == blocker;
+        assert!(!move_collides(&sources, IVec3::Y, occupied));
+        assert!(move_collides(&sources, IVec3::X, occupied));
+        assert!(!move_collides(&sources, -IVec3::X, occupied));
+    }
+
+    #[test]
+    fn translate_shifts_the_hull_and_the_mask() {
+        let mut sel = Selection::default();
+        sel.set_cells(HashSet::from([IVec3::ZERO, IVec3::new(1, 1, 0)]));
+        sel.translate(IVec3::new(0, 0, 3));
+        assert_eq!(
+            sel.aabb,
+            Some(SelectionAabb::from_corners(
+                IVec3::new(0, 0, 3),
+                IVec3::new(1, 1, 3)
+            ))
+        );
+        assert_eq!(
+            sel.cells,
+            Some(HashSet::from([IVec3::new(0, 0, 3), IVec3::new(1, 1, 3)]))
+        );
     }
 
     #[test]

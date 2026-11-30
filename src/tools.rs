@@ -4,7 +4,7 @@ use crate::mirror::Mirror;
 use crate::picking::{Hit, cursor_ray, pick, pick_with, union_bounds};
 use crate::select::{
     DOUBLE_CLICK_SECS, SelectState, Selection, SelectionAabb, clear_selection,
-    connected_same_color, fill_region, recolor_selection,
+    connected_same_color, fill_region, move_collides, recolor_selection, shift_cells,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -240,10 +240,9 @@ pub struct MoveDragState {
     pub applied_delta: IVec3,
     /// Pre-drag occupied cells inside the selection AABB.
     pub originals: Vec<(IVec3, Color8)>,
-    /// `originals` cells as a hash set keyed by tuple. Cached so the collision
-    /// check in each drag frame is O(1) per moving cell instead of rebuilding
-    /// a set every frame.
-    pub originals_set: std::collections::HashSet<(i32, i32, i32)>,
+    /// `originals` cells as a set. Cached so the collision check in each drag
+    /// frame doesn't rebuild it.
+    pub originals_set: std::collections::HashSet<IVec3>,
     pub original_aabb: Option<SelectionAabb>,
     /// Snapshot of the selection's cell mask at drag start. Carries the per-
     /// cell selection through the move so cancel/abort restores it intact and
@@ -1227,7 +1226,7 @@ pub fn move_drag_system(
         drag.anchor = Some(anchor);
         drag.start_cell = Some(start_cell);
         drag.applied_delta = IVec3::ZERO;
-        drag.originals_set = originals.iter().map(|(p, _)| (p.x, p.y, p.z)).collect();
+        drag.originals_set = originals.iter().map(|(p, _)| *p).collect();
         drag.originals = originals;
         drag.original_aabb = Some(effective_aabb);
         drag.original_cells = selection.cells.clone();
@@ -1269,23 +1268,12 @@ pub fn move_drag_system(
         // Collision check: refuse shifts that would land a moving voxel on
         // a pre-stroke voxel that isn't part of the moving set. Keeps the
         // selection from devouring obstacles in its path.
-        let mut collides = false;
-        for (src, _) in &drag.originals {
-            let dst = *src + new_delta;
-            let key = (dst.x, dst.y, dst.z);
-            if drag.originals_set.contains(&key) {
-                continue;
-            }
-            let pre = match history.pre_stroke_value(dst) {
-                Some(v) => v,
-                None => grid.get(dst),
-            };
-            if pre.is_some() {
-                collides = true;
-                break;
-            }
-        }
-        if collides {
+        if move_collides(&drag.originals_set, new_delta, |p| {
+            history
+                .pre_stroke_value(p)
+                .unwrap_or_else(|| grid.get(p))
+                .is_some()
+        }) {
             return;
         }
 
@@ -1315,12 +1303,9 @@ pub fn move_drag_system(
         }
         drag.prev_state = new_state;
         drag.applied_delta = new_delta;
-        selection.aabb = Some(SelectionAabb {
-            min: orig_aabb.min + new_delta,
-            max: orig_aabb.max + new_delta,
-        });
+        selection.aabb = Some(orig_aabb.shifted(new_delta));
         if let Some(orig_cells) = &drag.original_cells {
-            selection.cells = Some(orig_cells.iter().map(|p| *p + new_delta).collect());
+            selection.cells = Some(shift_cells(orig_cells, new_delta));
         }
         return;
     }
