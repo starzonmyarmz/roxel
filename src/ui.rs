@@ -145,6 +145,7 @@ pub struct UiState<'w> {
     pub plugins: Res<'w, crate::plugins::Plugins>,
     pub param_forms: ResMut<'w, crate::plugins::ParamForms>,
     pub plugin_panels: Res<'w, crate::plugins::PluginPanels>,
+    pub mirror: Res<'w, crate::mirror::Mirror>,
 }
 
 #[derive(SystemParam)]
@@ -222,6 +223,7 @@ pub fn ui_system(
         plugins,
         mut param_forms,
         plugin_panels,
+        mirror,
     } = ui_state;
     let ctx = contexts.ctx_mut()?;
     egui_extras::install_image_loaders(ctx);
@@ -289,6 +291,7 @@ pub fn ui_system(
                 prefs: &prefs,
                 recent: &recent_files.0,
                 plugins: &plugins,
+                mirror: mirror.axes,
             }
         };
     }
@@ -353,6 +356,7 @@ pub fn ui_system(
             plugins: &plugins,
             plugin_panels: &plugin_panels,
             param_forms: &mut param_forms,
+            mirror: &mirror,
         },
     );
     if let Some(resp) = inspector_resp {

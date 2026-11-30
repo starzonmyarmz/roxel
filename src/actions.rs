@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use crate::GridResource;
 use crate::camera::{CameraPreset, FlybyState, PendingFrameView, PendingViewPreset};
 use crate::camera::{ZOOM_STEP_IN, ZOOM_STEP_OUT, apply_zoom};
+use crate::mirror::{Mirror, MirrorAxis};
 use crate::plugins::Plugins;
 use crate::select::Selection;
 use crate::theme::{Preferences, PreferencesWindow, ThemePref, save_preferences};
@@ -388,6 +389,7 @@ pub enum Action {
     Paste,
     DoubleDensity,
     HalveDensity,
+    ToggleMirror(MirrorAxis),
 
     SelectTool(Tool),
     SelectShape(ShapePrimitive),
@@ -486,6 +488,7 @@ pub struct ActionState<'a> {
     pub prefs: &'a Preferences,
     pub recent: &'a [PathBuf],
     pub plugins: &'a Plugins,
+    pub mirror: [bool; 3],
 }
 
 /// Read-only system params that build an [`ActionState`].
@@ -509,6 +512,7 @@ pub struct ActionStateParams<'w> {
     prefs: Res<'w, Preferences>,
     recent: Res<'w, RecentFiles>,
     plugins: Res<'w, Plugins>,
+    mirror: Res<'w, Mirror>,
 }
 
 impl ActionStateParams<'_> {
@@ -536,6 +540,7 @@ impl ActionStateParams<'_> {
             prefs: &self.prefs,
             recent: &self.recent.0,
             plugins: &self.plugins,
+            mirror: self.mirror.axes,
         }
     }
 }
@@ -580,6 +585,9 @@ impl Action {
         Action::Paste,
         Action::DoubleDensity,
         Action::HalveDensity,
+        Action::ToggleMirror(MirrorAxis::X),
+        Action::ToggleMirror(MirrorAxis::Y),
+        Action::ToggleMirror(MirrorAxis::Z),
         Action::SelectTool(Tool::Brush),
         Action::SelectTool(Tool::Erase),
         Action::SelectTool(Tool::Paint),
@@ -793,6 +801,20 @@ impl Action {
                 "resample downscale half simplify merge",
                 None,
             ),
+            Action::ToggleMirror(axis) => {
+                let (label, menu_label) = match axis {
+                    MirrorAxis::X => ("Mirror on X", "X Axis"),
+                    MirrorAxis::Y => ("Mirror on Y", "Y Axis"),
+                    MirrorAxis::Z => ("Mirror on Z", "Z Axis"),
+                };
+                spec(
+                    label,
+                    menu_label,
+                    C::Edit,
+                    "symmetry symmetric mirror axis reflect brush draw toggle",
+                    None,
+                )
+            }
 
             Action::SelectTool(tool) => {
                 let (label, keywords, key) = match tool {
@@ -1094,6 +1116,11 @@ impl Action {
             Action::ToggleFloorGrid if s.prefs.show_floor_grid => "Hide floor grid".into(),
             Action::ToggleOriginAxes if s.prefs.show_origin_axes => "Hide origin axes".into(),
             Action::ToggleFocusMode if s.focus_mode => "Exit focus mode".into(),
+            Action::ToggleMirror(axis) if s.mirror[axis.index()] => match axis {
+                MirrorAxis::X => "Stop mirroring on X".into(),
+                MirrorAxis::Y => "Stop mirroring on Y".into(),
+                MirrorAxis::Z => "Stop mirroring on Z".into(),
+            },
             Action::DuplicatePalette if s.active_is_builtin() => "Save as new palette".into(),
             Action::CheckForUpdates if s.update_tag.is_some() => download_label(s),
             _ => self.spec().label.into(),
@@ -1169,6 +1196,7 @@ impl Action {
             | Action::ToggleFloorGrid
             | Action::ToggleOriginAxes
             | Action::ToggleFocusMode
+            | Action::ToggleMirror(_)
             | Action::NewPalette
             | Action::SwitchPalette
             | Action::Preferences
@@ -1239,6 +1267,7 @@ impl Action {
             Action::ToggleFloorGrid
                 | Action::ToggleOriginAxes
                 | Action::ToggleFocusMode
+                | Action::ToggleMirror(_)
                 | Action::SetColorSpace(_)
         )
     }
@@ -1249,6 +1278,7 @@ impl Action {
             Action::ToggleFloorGrid => s.prefs.show_floor_grid,
             Action::ToggleOriginAxes => s.prefs.show_origin_axes,
             Action::ToggleFocusMode => s.focus_mode,
+            Action::ToggleMirror(axis) => s.mirror[axis.index()],
             Action::SetColorSpace(space) => s.prefs.color_space == space,
             _ => false,
         }
@@ -1380,6 +1410,7 @@ pub struct EditParams<'w, 's> {
     extras: Res<'w, ExtraColors>,
     recent_colors: ResMut<'w, RecentColors>,
     cursor: crate::clipboard::CursorView<'w, 's>,
+    mirror: ResMut<'w, Mirror>,
 }
 
 #[derive(SystemParam)]
@@ -1556,6 +1587,7 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut ActionContext) {
             &mut doc.toasts,
             crate::resample::ResampleOp::Halve,
         ),
+        Action::ToggleMirror(axis) => edit.mirror.toggle(axis),
 
         Action::SelectTool(t) => {
             if view.tool.current != t {
@@ -1813,6 +1845,7 @@ mod tests {
             prefs,
             recent: &[],
             plugins: &NO_PLUGINS,
+            mirror: [false; 3],
         }
     }
 
@@ -2110,6 +2143,22 @@ mod tests {
             shortcut_action(Mods::default(), |k| k == KeyCode::Backquote, &s, typing),
             None
         );
+    }
+
+    #[test]
+    fn mirror_toggles_are_per_axis_check_items() {
+        let palettes = vec![pal("A", true)];
+        let prefs = Preferences::default();
+        let mut s = state(&palettes, &prefs);
+        let y = Action::ToggleMirror(MirrorAxis::Y);
+        assert!(y.is_check());
+        assert!(y.enabled(&s));
+        assert!(!y.checked(&s));
+        assert_eq!(y.label(&s), "Mirror on Y");
+        s.mirror = [false, true, false];
+        assert!(y.checked(&s));
+        assert_eq!(y.label(&s), "Stop mirroring on Y");
+        assert!(!Action::ToggleMirror(MirrorAxis::X).checked(&s));
     }
 
     #[test]

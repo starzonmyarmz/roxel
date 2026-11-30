@@ -3,6 +3,7 @@
 //! menu, the rename row, the swatch grid, and applying the grid's edit.
 
 use crate::actions::{Action, ActionQueue, ActionState, Origin};
+use crate::mirror::{Mirror, MirrorAxis};
 use crate::plugins::{ParamForms, PluginPanels, Plugins};
 use crate::select::{SelectState, Selection};
 use crate::theme::{Preferences, Theme};
@@ -104,6 +105,7 @@ pub struct Inspector<'a, 'w, 's> {
     pub plugins: &'a Plugins,
     pub plugin_panels: &'a PluginPanels,
     pub param_forms: &'a mut ParamForms,
+    pub mirror: &'a Mirror,
 }
 
 /// The left inspector side panel: Status / Color / Palette / Shape /
@@ -156,6 +158,7 @@ pub fn inspector_panel(
                     status_section(ui, theme, &insp);
                     color_section(ui, theme, &mut insp);
                     palette_section(ui, theme, &mut insp);
+                    mirror_section(ui, theme, &mut insp);
                     shape_section(ui, theme, &insp);
                     selection_section(ui, theme, &insp);
                     plugin_sections(ui, theme, &mut insp);
@@ -581,6 +584,21 @@ fn apply_palette_edit(edit: PaletteEdit, insp: &mut Inspector, active_idx: usize
     if changed && persist {
         io::palettes::save(&insp.palettes.0);
     }
+}
+
+/// X/Y/Z toggles for live symmetry. Each queues the same action as the
+/// Edit → Mirror menu.
+fn mirror_section(ui: &mut egui::Ui, theme: &Theme, insp: &mut Inspector) {
+    widgets::section(ui, theme, "Mirror", |ui| {
+        ui.horizontal(|ui| {
+            for axis in MirrorAxis::ALL {
+                let mut on = insp.mirror.is_on(axis);
+                if widgets::chip_button(ui, theme, &mut on, true, axis.label()).clicked() {
+                    insp.actions.push(Action::ToggleMirror(axis), Origin::Ui);
+                }
+            }
+        });
+    });
 }
 
 /// Live bounds and voxel count while a shape is being drawn.

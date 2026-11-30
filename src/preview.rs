@@ -75,6 +75,7 @@ pub struct BrushPreviewWorld<'w, 's> {
     pub materials: ResMut<'w, Assets<StandardMaterial>>,
     pub hide: ResMut<'w, PreviewHide>,
     pub gizmo_view: crate::ui::GizmoView<'w>,
+    pub mirror: Res<'w, crate::mirror::Mirror>,
     pub ghost_color: Local<'s, Option<Color8>>,
 }
 
@@ -164,7 +165,7 @@ pub fn brush_preview_system(
             return;
         }
         let pool = color_pool(color.0, &extras.0);
-        let c = sample_color(target, &pool);
+        let c = sample_color(world.mirror.color_key(target), &pool);
         let pos = target.as_vec3() + Vec3::splat(0.5);
         *tf = Transform::from_translation(pos);
         *vis = Visibility::Visible;
@@ -183,14 +184,19 @@ pub fn brush_preview_system(
             Transform::from_translation(pos).with_scale(Vec3::splat(1.01)),
             accent_outline_color(&theme),
         );
+        for image in world.mirror.images(target).into_iter().skip(1) {
+            if world.grid.in_bounds(image) {
+                emit_outline(&mut gizmos, &theme, image);
+            }
+        }
         return;
     }
     let emit_target_outline = |gizmos: &mut Gizmos<PreviewGizmos>, cell: IVec3| {
-        let pos = cell.as_vec3() + Vec3::splat(0.5);
-        gizmos.cube(
-            Transform::from_translation(pos).with_scale(Vec3::splat(1.02)),
-            accent_outline_color(&theme),
-        );
+        for image in world.mirror.images(cell) {
+            if world.grid.get(image).is_some() {
+                emit_outline(gizmos, &theme, image);
+            }
+        }
     };
     match world.tool.current {
         Tool::Erase => {
@@ -208,7 +214,7 @@ pub fn brush_preview_system(
             world.hide.set(None);
             if hit.hit_voxel {
                 let pool = color_pool(color.0, &extras.0);
-                let c = sample_color(hit.cell, &pool);
+                let c = sample_color(world.mirror.color_key(hit.cell), &pool);
                 world.hide.set_recolor(Some((hit.cell, c)));
                 emit_target_outline(&mut gizmos, hit.cell);
             } else {
@@ -219,6 +225,14 @@ pub fn brush_preview_system(
             clear(&mut vis, &mut world.hide);
         }
     }
+}
+
+fn emit_outline(gizmos: &mut Gizmos<PreviewGizmos>, theme: &Theme, cell: IVec3) {
+    let pos = cell.as_vec3() + Vec3::splat(0.5);
+    gizmos.cube(
+        Transform::from_translation(pos).with_scale(Vec3::splat(1.02)),
+        accent_outline_color(theme),
+    );
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use crate::actions::{Action, ExportFormat, ImportFormat};
 use crate::camera::CameraPreset;
+use crate::mirror::MirrorAxis;
 use roxel::color_space::ColorSpace;
 
 pub const COPYRIGHT: &str = "© 2026 Daniel Marino";
@@ -95,6 +96,13 @@ fn edit_menu() -> Vec<MenuEntry> {
         Separator,
         Item(Action::DoubleDensity),
         Item(Action::HalveDensity),
+        Separator,
+        Submenu(
+            "Mirror",
+            MirrorAxis::ALL
+                .map(|a| Item(Action::ToggleMirror(a)))
+                .to_vec(),
+        ),
     ]
 }
 
