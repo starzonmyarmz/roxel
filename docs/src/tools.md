@@ -55,6 +55,15 @@ Moves voxels along the picked face plane, or nudge with the arrow keys.
 - Hold `Shift` while dragging to lock the move to the same horizontal plane.
 - `Esc` or a right-click during a drag puts the voxels back.
 
+## Mirror
+
+Turn on **X Axis**, **Y Axis** or **Z Axis** under **Edit → Mirror**, or from the command palette, and every Brush, Erase, Paint and Shape stroke is copied to the other side of the model as you draw. Turn on more than one axis to mirror into each quarter or eighth.
+
+- The mirror runs through the center of the model, shown as a colored outline: red for X, green for Y, blue for Z. In an empty scene the X and Z planes run through the origin and the Y plane sits four voxels above the floor.
+- The center is worked out when a stroke starts and stays put until you let go.
+- A stroke and its mirror are one undo step.
+- Mirrored voxels that would land below the floor are skipped.
+
 ## Copy & paste
 
 `Cmd/Ctrl + C` copies the selected voxels and `Cmd/Ctrl + X` cuts them. `Cmd/Ctrl + V` pastes onto the face under the cursor, the way the Brush places a voxel. With the pointer away from the canvas (for example when you paste from the command palette or menu pill), the copy lands at the selection, or where it was copied from. A paste that would put any voxel below the floor is refused. Each paste is one undo step.

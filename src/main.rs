@@ -10,6 +10,7 @@ mod icon;
 mod lighting;
 mod menu;
 mod mesh;
+mod mirror;
 mod onboarding;
 mod open_file;
 mod picking;
@@ -178,6 +179,7 @@ fn main() {
         .init_resource::<roxel::color_space::ColorEditBuffer>()
         .init_resource::<RecentColors>()
         .init_resource::<PointerState>()
+        .init_resource::<crate::mirror::Mirror>()
         .insert_resource(initial_shape)
         .init_resource::<ShapeState>()
         .init_resource::<MoveDragState>()
@@ -313,6 +315,11 @@ fn main() {
         Update,
         (
             crate::select::selection_escape_system,
+            crate::mirror::place_mirror_system
+                .before(tool_input_system)
+                .before(brush_preview_system)
+                .before(shape_preview_system),
+            crate::mirror::draw_mirror_planes_system,
             crate::select::move_selection_keys_system.before(regenerate_mesh_system),
             request_quit_on_close_system.before(resolve_unsaved_guard_system),
             resolve_unsaved_guard_system.before(apply_new_project_system),

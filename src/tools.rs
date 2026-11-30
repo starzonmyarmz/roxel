@@ -1,5 +1,6 @@
 use crate::GridResource;
 use crate::actions::Mods;
+use crate::mirror::Mirror;
 use crate::picking::{Hit, cursor_ray, pick, pick_with, union_bounds};
 use crate::select::{
     DOUBLE_CLICK_SECS, SelectState, Selection, SelectionAabb, clear_selection,
@@ -71,6 +72,7 @@ pub struct ToolEdit<'w> {
     pub extras: Res<'w, ExtraColors>,
     pub recent: ResMut<'w, RecentColors>,
     pub state: ResMut<'w, PointerState>,
+    pub mirror: Res<'w, Mirror>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -679,6 +681,7 @@ fn shape_commit(
     state: &mut ShapeState,
     grid: &mut VoxelGrid,
     history: &mut History,
+    mirror: &Mirror,
     pool: &[Color8],
     recent: &mut RecentColors,
 ) {
@@ -702,11 +705,7 @@ fn shape_commit(
     history.begin();
     let mut used: Vec<Color8> = Vec::new();
     for cell in cells {
-        if grid.in_bounds(cell) {
-            let c = sample_color(cell, pool);
-            history.record(grid, cell, Some(c));
-            note_used(&mut used, c);
-        }
+        apply_mirrored(Tool::Brush, grid, history, mirror, cell, pool, &mut used);
     }
     history.end();
     recent.push_all(used);
@@ -719,6 +718,7 @@ fn shape_input(
     state: &mut ShapeState,
     grid: &mut VoxelGrid,
     history: &mut History,
+    mirror: &Mirror,
     pool: &[Color8],
     recent: &mut RecentColors,
     keys: &ButtonInput<KeyCode>,
@@ -748,7 +748,7 @@ fn shape_input(
         },
     );
     if commit {
-        shape_commit(options, state, grid, history, pool, recent);
+        shape_commit(options, state, grid, history, mirror, pool, recent);
     }
 }
 
@@ -837,6 +837,7 @@ pub fn tool_input_system(
         extras,
         mut recent,
         mut state,
+        mirror,
     } = edit;
     let Pointer { mouse, keys, time } = pointer;
     let Viewport { cameras, windows } = viewport;
@@ -944,6 +945,7 @@ pub fn tool_input_system(
                 &mut shape_state,
                 &mut grid,
                 &mut history,
+                &mirror,
                 &pool,
                 &mut recent,
                 &keys,
@@ -1047,28 +1049,16 @@ pub fn tool_input_system(
         history.begin();
         let mut used: Vec<Color8> = Vec::new();
         for cell in line3d(from, target) {
-            if !grid.in_bounds(cell) {
-                continue;
-            }
-            match tool.current {
-                Tool::Brush => {
-                    let c = sample_color(cell, &pool);
-                    history.record(&mut grid, cell, Some(c));
-                    note_used(&mut used, c);
-                }
-                Tool::Erase => {
-                    if grid.get(cell).is_some() {
-                        history.record(&mut grid, cell, None);
-                    }
-                }
-                Tool::Paint => {
-                    if grid.get(cell).is_some() {
-                        let c = sample_color(cell, &pool);
-                        history.record(&mut grid, cell, Some(c));
-                        note_used(&mut used, c);
-                    }
-                }
-                Tool::Eyedropper | Tool::Shape | Tool::Select | Tool::Move => {}
+            if grid.in_bounds(cell) {
+                apply_mirrored(
+                    tool.current,
+                    &mut grid,
+                    &mut history,
+                    &mirror,
+                    cell,
+                    &pool,
+                    &mut used,
+                );
             }
         }
         history.end();
@@ -1164,30 +1154,55 @@ pub fn tool_input_system(
         if !grid.in_bounds(cell) {
             continue;
         }
-        match tool.current {
-            Tool::Brush => {
-                let c = sample_color(cell, &pool);
-                history.record(&mut grid, cell, Some(c));
-                note_used(&mut state.stroke_used, c);
-                state.last_placed = Some(cell);
-            }
-            Tool::Erase => {
-                if grid.get(cell).is_some() {
-                    history.record(&mut grid, cell, None);
-                }
-                state.last_placed = Some(cell);
-            }
-            Tool::Paint => {
-                if grid.get(cell).is_some() {
-                    let c = sample_color(cell, &pool);
-                    history.record(&mut grid, cell, Some(c));
-                    note_used(&mut state.stroke_used, c);
-                    state.last_placed = Some(cell);
-                }
-            }
-            Tool::Eyedropper | Tool::Shape | Tool::Select | Tool::Move => {}
+        let acted = apply_mirrored(
+            tool.current,
+            &mut grid,
+            &mut history,
+            &mirror,
+            cell,
+            &pool,
+            &mut state.stroke_used,
+        );
+        if acted || tool.current == Tool::Erase {
+            state.last_placed = Some(cell);
         }
     }
+}
+
+/// Brush, Erase or Paint `cell` and each of its mirror images. Returns
+/// whether the tool acted on `cell` itself: Erase and Paint skip empty cells.
+fn apply_mirrored(
+    tool: Tool,
+    grid: &mut VoxelGrid,
+    history: &mut History,
+    mirror: &Mirror,
+    cell: IVec3,
+    pool: &[Color8],
+    used: &mut Vec<Color8>,
+) -> bool {
+    let mut acted_on_cell = false;
+    let key = mirror.color_key(cell);
+    for (i, p) in mirror.images(cell).into_iter().enumerate() {
+        if !grid.in_bounds(p) {
+            continue;
+        }
+        let acted = match tool {
+            Tool::Brush => true,
+            Tool::Erase | Tool::Paint => grid.get(p).is_some(),
+            Tool::Eyedropper | Tool::Shape | Tool::Select | Tool::Move => false,
+        };
+        if acted {
+            let c = (tool != Tool::Erase).then(|| sample_color(key, pool));
+            history.record(grid, p, c);
+            if let Some(c) = c {
+                note_used(used, c);
+            }
+        }
+        if i == 0 {
+            acted_on_cell = acted;
+        }
+    }
+    acted_on_cell
 }
 
 fn hits_selection(selection: &Selection, hit: Option<Hit>) -> bool {
@@ -1979,5 +1994,103 @@ mod tests {
         assert!(drag.is_idle());
         assert_eq!(drag.corner1, None);
         assert_eq!(drag.thickness, 1);
+    }
+
+    fn x_mirror(width: i32) -> Mirror {
+        let mut m = Mirror::default();
+        m.toggle(crate::mirror::MirrorAxis::X);
+        m.place(Some((IVec3::ZERO, IVec3::new(width - 1, 0, 0))));
+        m
+    }
+
+    #[test]
+    fn brush_writes_the_cell_and_its_mirror_in_one_stroke() {
+        let mut grid = VoxelGrid::default();
+        let mut history = History::default();
+        let mut used = Vec::new();
+        let red: Color8 = [255, 0, 0, 255];
+        history.begin();
+        let acted = apply_mirrored(
+            Tool::Brush,
+            &mut grid,
+            &mut history,
+            &x_mirror(5),
+            IVec3::new(1, 0, 0),
+            &[red],
+            &mut used,
+        );
+        history.end();
+        assert!(acted);
+        assert_eq!(grid.get(IVec3::new(1, 0, 0)), Some(red));
+        assert_eq!(grid.get(IVec3::new(3, 0, 0)), Some(red));
+        assert_eq!(used, vec![red]);
+        history.undo(&mut grid);
+        assert_eq!(grid.count(), 0);
+    }
+
+    #[test]
+    fn mirror_twins_share_a_color_from_a_multi_color_pool() {
+        let pool: Vec<Color8> = (0..8).map(|i| [i * 30, 0, 0, 255]).collect();
+        for x in 0..5 {
+            let mut grid = VoxelGrid::default();
+            let mut history = History::default();
+            history.begin();
+            apply_mirrored(
+                Tool::Brush,
+                &mut grid,
+                &mut history,
+                &x_mirror(5),
+                IVec3::new(x, 0, 0),
+                &pool,
+                &mut Vec::new(),
+            );
+            history.end();
+            assert_eq!(
+                grid.get(IVec3::new(x, 0, 0)),
+                grid.get(IVec3::new(4 - x, 0, 0))
+            );
+        }
+    }
+
+    #[test]
+    fn erase_clears_the_mirror_even_when_the_cell_is_empty() {
+        let mut grid = VoxelGrid::default();
+        let mut history = History::default();
+        grid.set(IVec3::new(3, 0, 0), Some([1, 2, 3, 255]));
+        history.begin();
+        let acted = apply_mirrored(
+            Tool::Erase,
+            &mut grid,
+            &mut history,
+            &x_mirror(5),
+            IVec3::new(1, 0, 0),
+            &[[0, 0, 0, 255]],
+            &mut Vec::new(),
+        );
+        history.end();
+        assert!(!acted);
+        assert_eq!(grid.count(), 0);
+    }
+
+    #[test]
+    fn paint_recolors_only_occupied_images() {
+        let mut grid = VoxelGrid::default();
+        let mut history = History::default();
+        let blue: Color8 = [0, 0, 255, 255];
+        grid.set(IVec3::new(0, 0, 0), Some([1, 2, 3, 255]));
+        history.begin();
+        let acted = apply_mirrored(
+            Tool::Paint,
+            &mut grid,
+            &mut history,
+            &x_mirror(6),
+            IVec3::ZERO,
+            &[blue],
+            &mut Vec::new(),
+        );
+        history.end();
+        assert!(acted);
+        assert_eq!(grid.get(IVec3::ZERO), Some(blue));
+        assert_eq!(grid.get(IVec3::new(5, 0, 0)), None);
     }
 }

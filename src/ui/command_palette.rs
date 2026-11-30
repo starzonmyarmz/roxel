@@ -347,6 +347,7 @@ mod tests {
             prefs,
             recent: &[],
             plugins: &crate::actions::NO_PLUGINS,
+            mirror: [false; 3],
         }
     }
 

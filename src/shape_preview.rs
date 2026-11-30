@@ -68,6 +68,7 @@ pub struct ShapePreviewInputs<'w> {
     flyby: Res<'w, crate::camera::FlybyState>,
     theme: Res<'w, Theme>,
     snapshot: Res<'w, crate::snapshot::SnapshotInProgress>,
+    mirror: Res<'w, crate::mirror::Mirror>,
 }
 
 #[derive(SystemParam)]
@@ -85,6 +86,7 @@ struct PreviewKey {
     thickness: i32,
     normal_sign: i32,
     pool: Vec<Color8>,
+    mirror: crate::mirror::Mirror,
 }
 
 #[derive(Default)]
@@ -129,13 +131,14 @@ pub fn shape_preview_system(
         thickness: inputs.state.drag.thickness,
         normal_sign: inputs.state.drag.normal_sign,
         pool,
+        mirror: *inputs.mirror,
     };
     if cache.key.as_ref() != Some(&key) {
         let Some(mut mesh) = assets.meshes.get_mut(&inputs.handles.mesh) else {
             *vis = Visibility::Hidden;
             return;
         };
-        let cells = compute_shape_cells(
+        let shape = compute_shape_cells(
             key.primitive,
             c1,
             c2,
@@ -143,6 +146,7 @@ pub fn shape_preview_system(
             key.thickness,
             key.normal_sign,
         );
+        let cells = mirrored_cells(&shape, &key.mirror);
         let multi = key.pool.len() > 1;
         let (positions, normals, indices) = build_cubes_mesh(&cells);
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
@@ -150,7 +154,7 @@ pub fn shape_preview_system(
         if multi {
             mesh.insert_attribute(
                 Mesh::ATTRIBUTE_COLOR,
-                build_cube_vertex_colors(&cells, &key.pool),
+                build_cube_vertex_colors(&cells, &key.pool, &key.mirror),
             );
         } else {
             mesh.remove_attribute(Mesh::ATTRIBUTE_COLOR.id);
@@ -182,6 +186,19 @@ pub fn shape_preview_system(
     }
 
     *vis = Visibility::Visible;
+}
+
+/// `cells` plus their mirror images, each once.
+fn mirrored_cells(cells: &[IVec3], mirror: &crate::mirror::Mirror) -> Vec<IVec3> {
+    if !mirror.any() {
+        return cells.to_vec();
+    }
+    let mut seen = HashSet::new();
+    cells
+        .iter()
+        .flat_map(|&c| mirror.images(c))
+        .filter(|&c| c.y >= 0 && seen.insert(c))
+        .collect()
 }
 
 fn silhouette_segments(cells: &[IVec3]) -> Vec<(Vec3, Vec3)> {
@@ -242,10 +259,11 @@ fn silhouette_segments(cells: &[IVec3]) -> Vec<(Vec3, Vec3)> {
 pub(crate) fn build_cube_vertex_colors(
     cells: &[IVec3],
     pool: &[roxel::grid::Color8],
+    mirror: &crate::mirror::Mirror,
 ) -> Vec<[f32; 4]> {
     let mut out = Vec::with_capacity(cells.len() * 24);
     for c in cells {
-        let s = sample_color(*c, pool);
+        let s = sample_color(mirror.color_key(*c), pool);
         let lin = [
             srgb_to_linear(s[0] as f32 / 255.0),
             srgb_to_linear(s[1] as f32 / 255.0),
@@ -351,6 +369,22 @@ mod tests {
         assert_eq!(silhouette_segments(&[IVec3::ZERO]).len(), 24);
     }
 
+    #[test]
+    fn mirrored_cells_add_each_reflection_once() {
+        let mut mirror = crate::mirror::Mirror::default();
+        mirror.toggle(crate::mirror::MirrorAxis::X);
+        mirror.place(Some((IVec3::ZERO, IVec3::new(4, 0, 0))));
+        let cells = [
+            IVec3::new(1, 0, 0),
+            IVec3::new(2, 0, 0),
+            IVec3::new(3, 0, 0),
+        ];
+        let out = mirrored_cells(&cells, &mirror);
+        assert_eq!(out.len(), 3);
+        let out = mirrored_cells(&[IVec3::ZERO], &mirror);
+        assert_eq!(out, vec![IVec3::ZERO, IVec3::new(4, 0, 0)]);
+    }
+
     fn block(n: i32) -> Vec<IVec3> {
         (0..n)
             .flat_map(|x| (0..n).flat_map(move |y| (0..n).map(move |z| IVec3::new(x, y, z))))
@@ -404,7 +438,7 @@ mod tests {
     fn cube_vertex_colors_match_what_the_commit_samples() {
         let cells = block(3);
         let pool: Vec<Color8> = vec![[255, 0, 0, 255], [0, 128, 255, 255], [10, 200, 30, 255]];
-        let colors = build_cube_vertex_colors(&cells, &pool);
+        let colors = build_cube_vertex_colors(&cells, &pool, &crate::mirror::Mirror::default());
         assert_eq!(colors.len(), cells.len() * 24);
         for (n, &cell) in cells.iter().enumerate() {
             let s = sample_color(cell, &pool);
