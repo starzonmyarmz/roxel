@@ -72,7 +72,6 @@ impl Onboarding {
         self.active = true;
         self.step = 0;
     }
-    #[allow(dead_code)] // exercised by tests; useful state-machine accessor
     pub fn current(&self) -> Option<&'static TourStep> {
         if self.active {
             TOUR_STEPS.get(self.step)
@@ -95,10 +94,6 @@ impl Onboarding {
             return;
         }
         self.finish();
-    }
-    #[allow(dead_code)] // exercised by tests; useful state-machine accessor
-    pub fn is_done(&self) -> bool {
-        !self.active
     }
     fn finish(&mut self) {
         self.active = false;
@@ -236,10 +231,8 @@ pub fn onboarding_overlay_system(
     }
 
     let step_idx = onboarding.step;
-    let Some(step) = TOUR_STEPS.get(step_idx) else {
-        onboarding.active = false;
-        onboarding.step = 0;
-        onboarding.pending_persist = true;
+    let Some(step) = onboarding.current() else {
+        onboarding.skip();
         return;
     };
     let anchor_rect = match resolve_anchor(
@@ -251,13 +244,7 @@ pub fn onboarding_overlay_system(
     ) {
         Some(r) => r,
         None => {
-            if step_idx + 1 >= TOUR_STEPS.len() {
-                onboarding.active = false;
-                onboarding.step = 0;
-                onboarding.pending_persist = true;
-            } else {
-                onboarding.step = step_idx + 1;
-            }
+            onboarding.next();
             return;
         }
     };
@@ -476,7 +463,6 @@ mod tests {
         assert!(!o.active);
         assert!(o.pending_persist);
         assert!(o.current().is_none());
-        assert!(o.is_done());
     }
 
     #[test]
