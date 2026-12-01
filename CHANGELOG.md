@@ -9,6 +9,7 @@ Add bullets under `## [Unreleased]`, grouped as Added, Changed, Fixed or Removed
 ### Added
 
 - Mirror on X, Y or Z: Brush, Erase, Paint and Shape strokes are mirrored across the center of the model as you draw. Turn it on under Edit → Mirror.
+- Rotate the selection 90° clockwise or counterclockwise, or flip it on X, Y or Z, from Edit → Transform or the command palette.
 
 ### Changed
 

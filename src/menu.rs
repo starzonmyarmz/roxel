@@ -11,6 +11,7 @@ use crate::actions::{Action, ExportFormat, ImportFormat};
 use crate::camera::CameraPreset;
 use crate::mirror::MirrorAxis;
 use roxel::color_space::ColorSpace;
+use roxel::transform::Turn;
 
 pub const COPYRIGHT: &str = "© 2026 Daniel Marino";
 
@@ -89,6 +90,17 @@ fn edit_menu() -> Vec<MenuEntry> {
         Item(Action::DeleteSelectionContents),
         Item(Action::SelectAll),
         Item(Action::ClearSelection),
+        Submenu(
+            "Transform",
+            vec![
+                Item(Action::RotateSelection(Turn::Clockwise)),
+                Item(Action::RotateSelection(Turn::Counterclockwise)),
+                Separator,
+                Item(Action::FlipSelection(MirrorAxis::X)),
+                Item(Action::FlipSelection(MirrorAxis::Y)),
+                Item(Action::FlipSelection(MirrorAxis::Z)),
+            ],
+        ),
         Separator,
         Item(Action::Cut),
         Item(Action::Copy),

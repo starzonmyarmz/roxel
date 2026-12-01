@@ -43,6 +43,7 @@ Drag a 3D axis-aligned box on a face plane to select a region, or **double-click
 - Bulk **delete** the voxels inside (`Backspace` / `Delete`).
 - Bulk **recolor** them (`F`, or click with the Paint tool).
 - **Copy**, **cut** and **paste** them (see below).
+- **Rotate** or **flip** them in place (see below).
 - Hand the selection to the Move tool.
 
 ## Move — `V`
@@ -54,6 +55,16 @@ Moves voxels along the picked face plane, or nudge with the arrow keys.
 - Arrow keys nudge one voxel on X / Z; `Shift` + `↑`/`↓` nudges on Y.
 - Hold `Shift` while dragging to lock the move to the same horizontal plane.
 - `Esc` or a right-click during a drag puts the voxels back.
+
+## Rotate & flip
+
+With a selection active, **Edit → Transform** turns or flips it in place. The same commands are in the command palette.
+
+- **Rotate 90° Clockwise** and **Rotate 90° Counterclockwise** turn the selection a quarter turn as seen from above, around the center of the selection.
+- **Flip on X**, **Flip on Y** and **Flip on Z** reverse the selection left to right, top to bottom or front to back, inside its own box.
+- The selection follows the voxels, so you can rotate or flip again straight away.
+- A rotation or flip that would land on voxels outside the selection is refused.
+- Each one is a single undo step.
 
 ## Mirror
 
