@@ -4,6 +4,7 @@ use crate::tools::{FacePlaneDrag, Tool, ToolState, note_used};
 use bevy::prelude::*;
 use roxel::grid::{Color8, VoxelGrid};
 use roxel::history::History;
+use roxel::transform::{BoxTransform, Transform};
 use std::collections::{HashSet, VecDeque};
 
 /// Max gap between two LMB-press events that still counts as a double-click.
@@ -255,6 +256,36 @@ pub fn move_selection(
     }
     history.end();
     selection.translate(delta);
+    true
+}
+
+/// Rotate or flip the selected voxels in one history stroke, moving the
+/// selection with them. False when nothing changed.
+pub fn transform_selection(
+    grid: &mut VoxelGrid,
+    history: &mut History,
+    selection: &mut Selection,
+    transform: Transform,
+) -> bool {
+    let Some(aabb) = selection.aabb else {
+        return false;
+    };
+    let t = BoxTransform::new(transform, aabb.min, aabb.max);
+    let Some(writes) = roxel::transform::plan(grid, selection.iter_cells(), &t) else {
+        return false;
+    };
+    history.begin();
+    for (p, c) in writes {
+        history.record(grid, p, c);
+    }
+    history.end();
+    match selection.cells.take() {
+        Some(cells) => selection.set_cells(cells.into_iter().map(|p| t.apply(p)).collect()),
+        None => {
+            let (min, max) = t.bounds();
+            selection.set_aabb(SelectionAabb { min, max });
+        }
+    }
     true
 }
 
@@ -978,6 +1009,85 @@ mod tests {
     fn selection_default_has_no_aabb() {
         let sel = Selection::default();
         assert!(sel.aabb.is_none());
+    }
+
+    #[test]
+    fn rotating_a_box_selection_turns_voxels_and_box_in_one_undo_step() {
+        use roxel::transform::Turn;
+        let mut grid = VoxelGrid::default();
+        let red = [200, 0, 0, 255];
+        fill_grid(&mut grid, red, &[IVec3::new(0, 0, 0), IVec3::new(2, 0, 0)]);
+        let mut selection = aabb_selection(SelectionAabb::from_corners(
+            IVec3::ZERO,
+            IVec3::new(2, 0, 0),
+        ));
+        let mut history = History::default();
+        assert!(transform_selection(
+            &mut grid,
+            &mut history,
+            &mut selection,
+            Transform::Rotate(Turn::Clockwise),
+        ));
+        assert_eq!(grid.get(IVec3::new(1, 0, -1)), Some(red));
+        assert_eq!(grid.get(IVec3::new(1, 0, 1)), Some(red));
+        assert_eq!(grid.count(), 2);
+        let aabb = selection.aabb.unwrap();
+        assert_eq!(
+            (aabb.min, aabb.max),
+            (IVec3::new(1, 0, -1), IVec3::new(1, 0, 1))
+        );
+        assert!(selection.cells.is_none());
+        history.undo(&mut grid);
+        assert_eq!(grid.get(IVec3::new(0, 0, 0)), Some(red));
+        assert_eq!(grid.get(IVec3::new(2, 0, 0)), Some(red));
+        assert_eq!(grid.count(), 2);
+    }
+
+    #[test]
+    fn flipping_a_mask_selection_flips_only_its_cells_and_the_mask() {
+        let mut grid = VoxelGrid::default();
+        let red = [200, 0, 0, 255];
+        let blue = [0, 0, 200, 255];
+        fill_grid(&mut grid, red, &[IVec3::new(0, 0, 0)]);
+        fill_grid(&mut grid, blue, &[IVec3::new(1, 0, 0), IVec3::new(0, 1, 0)]);
+        let mut selection = Selection::default();
+        selection.set_cells(HashSet::from([IVec3::new(0, 0, 0), IVec3::new(1, 0, 0)]));
+        let mut history = History::default();
+        assert!(transform_selection(
+            &mut grid,
+            &mut history,
+            &mut selection,
+            Transform::Flip(0),
+        ));
+        assert_eq!(grid.get(IVec3::new(0, 0, 0)), Some(blue));
+        assert_eq!(grid.get(IVec3::new(1, 0, 0)), Some(red));
+        assert_eq!(grid.get(IVec3::new(0, 1, 0)), Some(blue));
+        assert_eq!(
+            selection.cells,
+            Some(HashSet::from([IVec3::new(0, 0, 0), IVec3::new(1, 0, 0)]))
+        );
+    }
+
+    #[test]
+    fn transform_selection_refuses_when_voxels_are_in_the_way() {
+        use roxel::transform::Turn;
+        let mut grid = VoxelGrid::default();
+        let red = [200, 0, 0, 255];
+        fill_grid(&mut grid, red, &[IVec3::new(0, 0, 0), IVec3::new(1, 0, -1)]);
+        let mut selection = aabb_selection(SelectionAabb::from_corners(
+            IVec3::ZERO,
+            IVec3::new(2, 0, 0),
+        ));
+        let mut history = History::default();
+        assert!(!transform_selection(
+            &mut grid,
+            &mut history,
+            &mut selection,
+            Transform::Rotate(Turn::Clockwise),
+        ));
+        assert_eq!(grid.get(IVec3::new(0, 0, 0)), Some(red));
+        assert_eq!(selection.aabb.unwrap().max, IVec3::new(2, 0, 0));
+        assert!(history.undo.is_empty());
     }
 
     #[test]

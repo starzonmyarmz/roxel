@@ -8,3 +8,4 @@ pub mod projection;
 #[cfg(feature = "scripting")]
 pub mod script;
 pub mod shapes;
+pub mod transform;

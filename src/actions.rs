@@ -26,6 +26,7 @@ use roxel::color_space::ColorSpace;
 use roxel::grid::Color8;
 use roxel::history::History;
 use roxel::shapes::ShapePrimitive;
+use roxel::transform::{Transform, Turn};
 
 pub const CHANGELOG_URL: &str = "https://github.com/starzonmyarmz/roxel/blob/main/CHANGELOG.md";
 
@@ -382,6 +383,8 @@ pub enum Action {
     Redo,
     FillSelection,
     DeleteSelectionContents,
+    RotateSelection(Turn),
+    FlipSelection(MirrorAxis),
     SelectAll,
     ClearSelection,
     Copy,
@@ -578,6 +581,11 @@ impl Action {
         Action::Redo,
         Action::FillSelection,
         Action::DeleteSelectionContents,
+        Action::RotateSelection(Turn::Clockwise),
+        Action::RotateSelection(Turn::Counterclockwise),
+        Action::FlipSelection(MirrorAxis::X),
+        Action::FlipSelection(MirrorAxis::Y),
+        Action::FlipSelection(MirrorAxis::Z),
         Action::SelectAll,
         Action::ClearSelection,
         Action::Cut,
@@ -752,6 +760,36 @@ impl Action {
                 "clear remove voxels",
                 Some(Chord::key(K::Backspace)),
             ),
+            Action::RotateSelection(turn) => {
+                let (label, menu_label) = match turn {
+                    Turn::Clockwise => ("Rotate selection clockwise", "Rotate 90° Clockwise"),
+                    Turn::Counterclockwise => (
+                        "Rotate selection counterclockwise",
+                        "Rotate 90° Counterclockwise",
+                    ),
+                };
+                spec(
+                    label,
+                    menu_label,
+                    C::Edit,
+                    "turn spin 90 degrees transform cw ccw",
+                    None,
+                )
+            }
+            Action::FlipSelection(axis) => {
+                let (label, menu_label) = match axis {
+                    MirrorAxis::X => ("Flip selection on X", "Flip on X"),
+                    MirrorAxis::Y => ("Flip selection on Y", "Flip on Y"),
+                    MirrorAxis::Z => ("Flip selection on Z", "Flip on Z"),
+                };
+                spec(
+                    label,
+                    menu_label,
+                    C::Edit,
+                    "mirror reverse transform horizontal vertical",
+                    None,
+                )
+            }
             Action::SelectAll => spec(
                 "Select all",
                 "Select All",
@@ -1177,9 +1215,10 @@ impl Action {
             Action::ExportShot => s.has_voxels,
             Action::Undo => s.has_undo,
             Action::Redo => s.has_redo,
-            Action::FillSelection | Action::DeleteSelectionContents => {
-                s.has_selection && s.selection_idle
-            }
+            Action::FillSelection
+            | Action::DeleteSelectionContents
+            | Action::RotateSelection(_)
+            | Action::FlipSelection(_) => s.has_selection && s.selection_idle,
             Action::ClearSelection | Action::Copy | Action::Cut => s.has_selection,
             Action::Paste => s.has_clipboard,
             Action::SelectAll | Action::DoubleDensity | Action::HalveDensity => s.has_voxels,
@@ -1225,6 +1264,8 @@ impl Action {
                 | Action::Paste
                 | Action::FillSelection
                 | Action::DeleteSelectionContents
+                | Action::RotateSelection(_)
+                | Action::FlipSelection(_)
                 | Action::DoubleDensity
                 | Action::HalveDensity
                 | Action::RunPlugin(_)
@@ -1535,6 +1576,18 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut ActionContext) {
                 crate::select::clear_selection(&mut doc.grid, &mut doc.history, &edit.selection);
             }
         }
+        Action::RotateSelection(turn) => transform_selection(
+            doc,
+            &mut edit.selection,
+            Transform::Rotate(turn),
+            "Can't rotate the selection: other voxels are in the way",
+        ),
+        Action::FlipSelection(axis) => transform_selection(
+            doc,
+            &mut edit.selection,
+            Transform::Flip(axis.index()),
+            "Can't flip the selection: other voxels are in the way",
+        ),
         Action::SelectAll => {
             let cells: std::collections::HashSet<IVec3> =
                 doc.grid.iter_occupied().map(|(p, _)| p).collect();
@@ -1742,6 +1795,24 @@ pub fn dispatch(action: Action, origin: Origin, cx: &mut ActionContext) {
         },
         Action::About => app.about.0 = true,
         Action::ShowShortcuts => app.shortcuts.0 = !app.shortcuts.0,
+    }
+}
+
+fn transform_selection(
+    doc: &mut DocParams,
+    selection: &mut Selection,
+    transform: Transform,
+    blocked: &'static str,
+) {
+    if selection.aabb.is_some()
+        && !crate::select::transform_selection(
+            &mut doc.grid,
+            &mut doc.history,
+            selection,
+            transform,
+        )
+    {
+        doc.toasts.error(blocked);
     }
 }
 
@@ -2189,6 +2260,32 @@ mod tests {
     }
 
     #[test]
+    fn rotate_and_flip_need_an_idle_selection() {
+        let palettes = vec![pal("A", true)];
+        let prefs = Preferences::default();
+        let mut s = state(&palettes, &prefs);
+        let actions = [
+            Action::RotateSelection(Turn::Clockwise),
+            Action::RotateSelection(Turn::Counterclockwise),
+            Action::FlipSelection(MirrorAxis::X),
+            Action::FlipSelection(MirrorAxis::Y),
+            Action::FlipSelection(MirrorAxis::Z),
+        ];
+        for a in actions {
+            assert!(!a.enabled(&s), "{a:?}");
+            assert!(Action::STATIC.contains(&a), "{a:?}");
+        }
+        s.has_selection = true;
+        for a in actions {
+            assert!(a.enabled(&s), "{a:?}");
+        }
+        s.selection_idle = false;
+        for a in actions {
+            assert!(!a.enabled(&s), "{a:?}");
+        }
+    }
+
+    #[test]
     fn scene_edits_wait_for_an_open_stroke() {
         let palettes = vec![pal("A", true)];
         let prefs = Preferences::default();
@@ -2203,6 +2300,8 @@ mod tests {
             Action::Paste,
             Action::FillSelection,
             Action::DeleteSelectionContents,
+            Action::RotateSelection(Turn::Clockwise),
+            Action::FlipSelection(MirrorAxis::Y),
         ] {
             assert!(!a.enabled(&s), "{a:?}");
         }

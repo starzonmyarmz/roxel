@@ -126,6 +126,8 @@ The output can be any format `rox convert` writes. If an op fails, nothing is wr
     Clear(min: (20, 11, 26), max: (30, 11, 34)),
     Recolor(from: "grass", to: "#5a9e30", within: (min: (0, 0, 0), max: (10, 20, 10))),
     Voxels(color: "leaves", cells: [(1, 12, 1), (5, 12, 9)]),
+    Rotate(turn: Clockwise, within: (min: (18, 12, 18), max: (28, 26, 28))),
+    Flip(axis: X),
   ],
 )
 ```
@@ -141,6 +143,8 @@ Ops run in order, and later ones overwrite earlier ones. Points are `(x, y, z)` 
 | `Clear(min, max)` | Removes every voxel from `min` to `max` |
 | `Recolor(from, to, within)` | Changes every voxel of color `from` to color `to`. `within` is optional and limits it to a box, written `(min: …, max: …)`. |
 | `Voxels(color, cells)` | Places a voxel at each point in `cells` |
+| `Rotate(turn, within)` | Turns the voxels a quarter turn around `y`, as seen from above: `turn` is `Clockwise` or `Counterclockwise`. It turns the whole model about its center, or only the voxels in the `within` box about that box's center. Fails if a voxel would land on one outside the box. |
+| `Flip(axis, within)` | Reverses the voxels along `axis`: `X`, `Y` or `Z`. Flips the whole model in place, or only the voxels in the `within` box. Fails if a voxel would land on one outside the box. |
 
 Boxes include both corners, so `Box(min: (0, 0, 0), max: (1, 1, 1), …)` fills 8 voxels. A shape can cover at most 16,777,216 voxels, the size of a 256 × 256 × 256 box.
 
