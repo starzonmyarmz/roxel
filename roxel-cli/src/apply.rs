@@ -6,6 +6,7 @@ use roxel::color_space::parse_hex_rgba;
 use roxel::grid::VoxelGrid;
 use roxel::palette::Palette;
 use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude, line3d};
+use roxel::transform::{self, BoxTransform, Transform};
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
@@ -62,6 +63,21 @@ impl Axis {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+enum Turn {
+    Clockwise,
+    Counterclockwise,
+}
+
+impl From<Turn> for transform::Turn {
+    fn from(t: Turn) -> Self {
+        match t {
+            Turn::Clockwise => transform::Turn::Clockwise,
+            Turn::Counterclockwise => transform::Turn::Counterclockwise,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Region {
@@ -108,6 +124,16 @@ enum Op {
         color: String,
         cells: Vec<Point>,
     },
+    Rotate {
+        turn: Turn,
+        #[serde(default)]
+        within: Option<Region>,
+    },
+    Flip {
+        axis: Axis,
+        #[serde(default)]
+        within: Option<Region>,
+    },
 }
 
 impl Op {
@@ -120,6 +146,8 @@ impl Op {
             Op::Clear { .. } => "Clear",
             Op::Recolor { .. } => "Recolor",
             Op::Voxels { .. } => "Voxels",
+            Op::Rotate { .. } => "Rotate",
+            Op::Flip { .. } => "Flip",
         }
     }
 }
@@ -181,6 +209,28 @@ fn fill(grid: &mut VoxelGrid, cells: impl IntoIterator<Item = IVec3>, c: [u8; 4]
     for p in cells {
         grid.set(p, Some(c));
     }
+}
+
+fn transform_region(
+    grid: &mut VoxelGrid,
+    transform: Transform,
+    within: Option<&Region>,
+) -> Result<()> {
+    let Some((min, max)) = within.map(|r| bounds(r.min, r.max)).or(grid.bounding_box()) else {
+        return Ok(());
+    };
+    let sources: Vec<IVec3> = grid
+        .iter_occupied()
+        .map(|(p, _)| p)
+        .filter(|p| p.cmpge(min).all() && p.cmple(max).all())
+        .collect();
+    let t = BoxTransform::new(transform, min, max);
+    let writes = transform::plan(grid, sources, &t)
+        .ok_or_else(|| anyhow!("would land below the floor or on voxels outside the box"))?;
+    for (p, c) in writes {
+        grid.set(p, c);
+    }
+    Ok(())
 }
 
 fn apply_op(grid: &mut VoxelGrid, op: &Op, colors: &ColorTable) -> Result<()> {
@@ -253,6 +303,12 @@ fn apply_op(grid: &mut VoxelGrid, op: &Op, colors: &ColorTable) -> Result<()> {
         Op::Voxels { color, cells } => {
             let c = colors.resolve(color)?;
             fill(grid, cells.iter().map(|&p| IVec3::from(p)), c);
+        }
+        Op::Rotate { turn, within } => {
+            transform_region(grid, Transform::Rotate((*turn).into()), within.as_ref())?;
+        }
+        Op::Flip { axis, within } => {
+            transform_region(grid, Transform::Flip(axis.index()), within.as_ref())?;
         }
     }
     Ok(())
@@ -357,11 +413,13 @@ mod tests {
                 Recolor(from: "grass", to: "#5a9e30", within: Some((min: (0,0,0), max: (9,9,9)))),
                 Recolor(from: "soil", to: "grass"),
                 Voxels(color: "soil", cells: [(1, 12, 1), (5, 12, 9)]),
+                Rotate(turn: Clockwise),
+                Flip(axis: X, within: (min: (0,0,0), max: (3,3,3))),
               ],
             )"##,
         )
         .unwrap();
-        assert_eq!(ops.ops.len(), 8);
+        assert_eq!(ops.ops.len(), 10);
         assert_eq!(
             ops.colors.0,
             vec![
@@ -395,6 +453,55 @@ mod tests {
         ] {
             assert!(parse(src).is_err(), "{src}");
         }
+    }
+
+    #[test]
+    fn rotate_turns_the_whole_model_about_its_center() {
+        let grid = run_ops(
+            r##"(ops: [
+              Voxels(color: "#ff0000", cells: [(0, 0, 0), (1, 0, 0), (2, 0, 0)]),
+              Voxels(color: "#00ff00", cells: [(0, 1, 0)]),
+              Rotate(turn: Clockwise),
+            ])"##,
+        )
+        .unwrap();
+        assert_eq!(
+            cells(&grid),
+            vec![[1, 0, -1], [1, 0, 0], [1, 0, 1], [1, 1, -1]]
+        );
+        assert_eq!(grid.get(IVec3::new(1, 1, -1)), Some(GREEN));
+    }
+
+    #[test]
+    fn rotate_and_flip_within_a_box_leave_the_rest_alone() {
+        let grid = run_ops(
+            r##"(ops: [
+              Voxels(color: "#ff0000", cells: [(0, 0, 0), (9, 0, 0)]),
+              Flip(axis: X, within: (min: (0, 0, 0), max: (2, 0, 0))),
+              Rotate(turn: Counterclockwise, within: (min: (5, 0, 0), max: (5, 0, 0))),
+            ])"##,
+        )
+        .unwrap();
+        assert_eq!(cells(&grid), vec![[2, 0, 0], [9, 0, 0]]);
+    }
+
+    #[test]
+    fn rotate_refuses_to_overwrite_voxels_outside_the_box() {
+        let Err(err) = run_ops(
+            r##"(ops: [
+              Voxels(color: "#ff0000", cells: [(0, 0, 0), (1, 0, -1)]),
+              Rotate(turn: Clockwise, within: (min: (0, 0, 0), max: (2, 0, 0))),
+            ])"##,
+        ) else {
+            panic!("rotate overwrote a voxel");
+        };
+        assert!(format!("{err:#}").contains("op 2 (Rotate)"), "{err:#}");
+    }
+
+    #[test]
+    fn transforms_on_an_empty_scene_do_nothing() {
+        let grid = run_ops(r##"(ops: [Rotate(turn: Clockwise), Flip(axis: Y)])"##).unwrap();
+        assert_eq!(grid.count(), 0);
     }
 
     #[test]
