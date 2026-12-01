@@ -6,6 +6,8 @@ Add bullets under `## [Unreleased]`, grouped as Added, Changed, Fixed or Removed
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-01
+
 ### Added
 
 - Mirror on X, Y or Z: Brush, Erase, Paint and Shape strokes are mirrored across the center of the model as you draw. Turn it on under Edit → Mirror.
