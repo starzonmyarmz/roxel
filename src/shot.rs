@@ -46,6 +46,7 @@ use bevy_egui::{EguiTextureHandle, EguiUserTextures, egui};
 
 use crate::GridResource;
 use crate::mesh::build_lit_mesh;
+use crate::snapshot::{capture_rgba, write_png};
 use crate::ui::Toasts;
 use roxel::grid::{Color8, VoxelGrid};
 
@@ -787,7 +788,7 @@ fn on_shot_captured(
         materials: &mut materials,
         images: &mut images,
     };
-    let Some(decoded) = decode_capture(&trigger.image) else {
+    let Ok(decoded) = capture_rgba(trigger.image.clone()) else {
         toasts.error("Shot capture failed — try again");
         teardown(&mut session, &mut assets);
         return;
@@ -813,8 +814,7 @@ fn on_shot_captured(
     match session.target.take() {
         Some(ShotTarget::Export(path)) => png_writes.spawn(move || {
             let out = composite(&a, &b, &params, bg, hero);
-            match roxel::io::atomic::write_with(&path, |w| out.write_to(w, image::ImageFormat::Png))
-            {
+            match write_png(&path, &out) {
                 Ok(()) => {
                     let label = path
                         .file_name()
@@ -866,10 +866,6 @@ fn teardown(session: &mut ShotSession, assets: &mut ShotAssets) {
         assets.images.remove(&h);
     }
     session.reset();
-}
-
-fn decode_capture(img: &Image) -> Option<image::RgbaImage> {
-    img.clone().try_into_dynamic().ok().map(|d| d.into_rgba8())
 }
 
 /// Signed distance to an axis-aligned rounded box (half-extents hx,hy, corner

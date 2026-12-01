@@ -1,11 +1,11 @@
-use crate::color;
 use crate::convert;
 use crate::load::{self, Model};
 use anyhow::{Context, Result, anyhow, bail};
 use glam::IVec3;
+use roxel::color_space::parse_hex_rgba;
 use roxel::grid::VoxelGrid;
 use roxel::palette::Palette;
-use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude};
+use roxel::shapes::{ellipse_cells, ellipsoid_cells, extrude, line3d};
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::collections::HashMap;
@@ -140,7 +140,7 @@ impl ColorTable {
             if name.is_empty() || name.starts_with('#') {
                 bail!("color name '{name}' can't be empty or start with '#'");
             }
-            let c = color::parse_hex(value)
+            let c = parse_hex_rgba(value)
                 .filter(|_| value.starts_with('#'))
                 .ok_or_else(|| {
                     anyhow!("color '{name}' must be #rrggbb or #rrggbbaa, not '{value}'")
@@ -154,8 +154,7 @@ impl ColorTable {
 
     fn resolve(&self, s: &str) -> Result<[u8; 4]> {
         if s.starts_with('#') {
-            return color::parse_hex(s)
-                .ok_or_else(|| anyhow!("'{s}' must be #rrggbb or #rrggbbaa"));
+            return parse_hex_rgba(s).ok_or_else(|| anyhow!("'{s}' must be #rrggbb or #rrggbbaa"));
         }
         self.0
             .get(s)
@@ -176,17 +175,6 @@ fn check_volume(min: IVec3, max: IVec3) -> Result<()> {
         bail!("covers {cells} cells; the limit is {MAX_OP_CELLS}");
     }
     Ok(())
-}
-
-fn line_cells(from: IVec3, to: IVec3) -> Vec<IVec3> {
-    let d = (to - from).as_dvec3();
-    let n = (to - from).abs().max_element();
-    if n == 0 {
-        return vec![from];
-    }
-    (0..=n)
-        .map(|i| from + (d * (i as f64 / n as f64)).round().as_ivec3())
-        .collect()
 }
 
 fn fill(grid: &mut VoxelGrid, cells: impl IntoIterator<Item = IVec3>, c: [u8; 4]) {
@@ -236,7 +224,7 @@ fn apply_op(grid: &mut VoxelGrid, op: &Op, colors: &ColorTable) -> Result<()> {
             if length > MAX_OP_CELLS {
                 bail!("is {length} cells long; the limit is {MAX_OP_CELLS}");
             }
-            fill(grid, line_cells(from, to), c);
+            fill(grid, line3d(from, to), c);
         }
         Op::Clear { min, max } => {
             let (min, max) = bounds(*min, *max);
@@ -491,7 +479,6 @@ mod tests {
         for w in pts.windows(2) {
             assert!((w[1] - w[0]).abs().max_element() == 1, "{w:?}");
         }
-        assert_eq!(line_cells(IVec3::ONE, IVec3::ONE), vec![IVec3::ONE]);
     }
 
     #[test]

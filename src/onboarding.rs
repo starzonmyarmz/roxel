@@ -16,10 +16,10 @@ use bevy_egui::{EguiContexts, egui};
 
 use crate::camera::ViewportRect;
 use crate::gizmo::GizmoRect;
-use crate::theme::{Preferences, PreferencesWindow, Theme, save_preferences};
+use crate::theme::{Preferences, Theme, save_preferences};
+use crate::ui::ModalActive;
 use crate::ui::icons;
 use crate::ui::tokens::{alpha, font, gap, height, icon, pad, radius, size, space, width};
-use crate::ui::{CommandPalette, UnsavedGuard};
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum AnchorId {
@@ -72,7 +72,6 @@ impl Onboarding {
         self.active = true;
         self.step = 0;
     }
-    #[allow(dead_code)] // exercised by tests; useful state-machine accessor
     pub fn current(&self) -> Option<&'static TourStep> {
         if self.active {
             TOUR_STEPS.get(self.step)
@@ -95,10 +94,6 @@ impl Onboarding {
             return;
         }
         self.finish();
-    }
-    #[allow(dead_code)] // exercised by tests; useful state-machine accessor
-    pub fn is_done(&self) -> bool {
-        !self.active
     }
     fn finish(&mut self) {
         self.active = false;
@@ -176,16 +171,6 @@ fn card_position(
     egui::pos2(min_x, min_y)
 }
 
-/// Returns true when a blocking modal/palette is open and the tour should
-/// pause without losing state.
-fn modal_blocks_tour(
-    prefs_window: &PreferencesWindow,
-    guard: &UnsavedGuard,
-    cmd_palette: &CommandPalette,
-) -> bool {
-    prefs_window.open || guard.confirming.is_some() || cmd_palette.open
-}
-
 fn hero_icon(anchor: AnchorId) -> egui::ImageSource<'static> {
     match anchor {
         AnchorId::Viewport => icons::square(),
@@ -202,20 +187,13 @@ pub struct TourAnchors<'w> {
     gizmo: Res<'w, GizmoRect>,
 }
 
-#[derive(SystemParam)]
-pub struct TourModals<'w> {
-    prefs_window: Res<'w, PreferencesWindow>,
-    guard: Res<'w, UnsavedGuard>,
-    cmd_palette: Res<'w, CommandPalette>,
-}
-
 pub fn onboarding_overlay_system(
     mut contexts: EguiContexts,
     mut onboarding: ResMut<Onboarding>,
     anchor_params: TourAnchors,
     theme: Res<Theme>,
     mut prefs: ResMut<Preferences>,
-    modals: TourModals,
+    modal: Res<ModalActive>,
 ) {
     let Ok(ctx) = contexts.ctx_mut() else { return };
     onboarding.anchors_ready = true;
@@ -228,18 +206,13 @@ pub fn onboarding_overlay_system(
         onboarding.pending_persist = false;
     }
 
-    if !onboarding.active {
-        return;
-    }
-    if modal_blocks_tour(&modals.prefs_window, &modals.guard, &modals.cmd_palette) {
+    if !onboarding.active || modal.0 {
         return;
     }
 
     let step_idx = onboarding.step;
-    let Some(step) = TOUR_STEPS.get(step_idx) else {
-        onboarding.active = false;
-        onboarding.step = 0;
-        onboarding.pending_persist = true;
+    let Some(step) = onboarding.current() else {
+        onboarding.skip();
         return;
     };
     let anchor_rect = match resolve_anchor(
@@ -251,13 +224,7 @@ pub fn onboarding_overlay_system(
     ) {
         Some(r) => r,
         None => {
-            if step_idx + 1 >= TOUR_STEPS.len() {
-                onboarding.active = false;
-                onboarding.step = 0;
-                onboarding.pending_persist = true;
-            } else {
-                onboarding.step = step_idx + 1;
-            }
+            onboarding.next();
             return;
         }
     };
@@ -421,8 +388,7 @@ pub fn onboarding_overlay_system(
 pub fn onboarding_autostart_system(
     mut onboarding: ResMut<Onboarding>,
     prefs: Res<Preferences>,
-    prefs_window: Res<PreferencesWindow>,
-    guard: Res<UnsavedGuard>,
+    modal: Res<ModalActive>,
 ) {
     if onboarding.autostart_fired {
         return;
@@ -431,10 +397,7 @@ pub fn onboarding_autostart_system(
         return;
     }
     onboarding.autostart_fired = true;
-    if prefs.onboarding_seen {
-        return;
-    }
-    if prefs_window.open || guard.confirming.is_some() {
+    if prefs.onboarding_seen || modal.0 {
         return;
     }
     onboarding.start();
@@ -476,7 +439,6 @@ mod tests {
         assert!(!o.active);
         assert!(o.pending_persist);
         assert!(o.current().is_none());
-        assert!(o.is_done());
     }
 
     #[test]

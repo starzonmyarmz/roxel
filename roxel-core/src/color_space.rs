@@ -69,16 +69,37 @@ impl ColorSpace {
 
 // --------- Hex ---------
 
+/// Parses `#rrggbb` (the `#` is optional).
 pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
-    let s = s.trim();
-    let body = s.strip_prefix('#').unwrap_or(s);
-    if body.len() != 6 || !body.chars().all(|c| c.is_ascii_hexdigit()) {
+    match parse_hex_rgba(s)? {
+        [r, g, b, _] if hex_body(s).len() == 6 => Some([r, g, b]),
+        _ => None,
+    }
+}
+
+/// Parses `#rrggbb` or `#rrggbbaa` (the `#` is optional).
+pub fn parse_hex_rgba(s: &str) -> Option<[u8; 4]> {
+    let body = hex_body(s);
+    if !matches!(body.len(), 6 | 8) || !body.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let r = u8::from_str_radix(&body[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&body[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&body[4..6], 16).ok()?;
-    Some([r, g, b])
+    let ch = |i: usize| u8::from_str_radix(&body[i..i + 2], 16).ok();
+    let alpha = if body.len() == 8 { ch(6)? } else { 255 };
+    Some([ch(0)?, ch(2)?, ch(4)?, alpha])
+}
+
+fn hex_body(s: &str) -> &str {
+    let s = s.trim();
+    s.strip_prefix('#').unwrap_or(s)
+}
+
+/// `#rrggbb`, or `#rrggbbaa` when not fully opaque.
+pub fn to_hex_rgba(c: [u8; 4]) -> String {
+    if c[3] == 255 {
+        format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+    } else {
+        format!("#{:02x}{:02x}{:02x}{:02x}", c[0], c[1], c[2], c[3])
+    }
 }
 
 // --------- HSL ---------
@@ -417,6 +438,25 @@ mod tests {
         assert_eq!(parse_hex("#FFFFFFF"), None);
         assert_eq!(parse_hex("#GGGGGG"), None);
         assert_eq!(parse_hex("not hex"), None);
+        assert_eq!(parse_hex("#FF880080"), None);
+    }
+
+    #[test]
+    fn hex_rgba_parses_an_optional_alpha() {
+        assert_eq!(parse_hex_rgba("#7ec63e"), Some([0x7e, 0xc6, 0x3e, 255]));
+        assert_eq!(parse_hex_rgba("7EC63E80"), Some([0x7e, 0xc6, 0x3e, 0x80]));
+        for s in ["", "#fff", "#12345", "#1234567", "#gggggg", "#ff00ff00ff"] {
+            assert_eq!(parse_hex_rgba(s), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn hex_rgba_drops_alpha_when_opaque_and_round_trips() {
+        assert_eq!(to_hex_rgba([255, 16, 0, 255]), "#ff1000");
+        assert_eq!(to_hex_rgba([255, 16, 0, 128]), "#ff100080");
+        for c in [[1, 2, 3, 255], [200, 100, 50, 7]] {
+            assert_eq!(parse_hex_rgba(&to_hex_rgba(c)), Some(c));
+        }
     }
 
     #[test]

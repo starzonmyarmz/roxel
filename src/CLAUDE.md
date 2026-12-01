@@ -54,6 +54,7 @@ Previews hide during orbit (RMB), gizmo drag, or mid-stroke — checked via mous
 - `rect_cells(c1, c2, axis, filled)` — filled rect or 4-wall outline.
 - `ellipse_cells(c1, c2, axis, filled)` — midpoint edge test; filled checks inside the ellipse equation per cell.
 - `line2d_cells(c1, c2, axis)` — axis-aligned 2D Bresenham.
+- `line3d(a, b)` — 3D Bresenham, shared by the app's Shift+click / stroke gap-fill and `rox apply` `Line` ops.
 - `extrude(cells, axis, thickness, sign)` — replicates 2D footprint along normal axis.
 - `ellipsoid_cells(c1, c2, axis, thickness, normal_sign)` — solid 3D ellipsoid; in-plane bounds give two semi-axes, signed extrude depth gives the third. `compute_shape_cells` short-circuits to this for `Sphere` instead of `extrude`.
 
@@ -175,7 +176,7 @@ The macOS handler (`define_class!` NSObject, objc2) registers itself as the `odo
 
 `onboarding.rs` — first-launch coachmark tour. `Onboarding { active, step, anchors_ready, pending_persist, autostart_fired }`. `TOUR_STEPS` is a `&[TourStep]` const with 4 entries: `Viewport`, `ToolRail`, `ColorPalette`, `GizmoCube` (`AnchorId`). `OnboardingAnchors` captures widget rects per frame inside `ui_system`; `Viewport` and `GizmoCube` reuse `ViewportRect` / `GizmoRect` to avoid duplicate plumbing.
 
-Cards do NOT highlight anchored widgets or draw arrows — proximity to the anchor is the only spatial cue. Dismissal persists via `preferences.onboarding_seen`. Relaunchable from Help → Show Onboarding Tour… (native menu on macOS, menu pill on Win/Linux). Modal pauses during dialogs.
+Cards do NOT highlight anchored widgets or draw arrows — proximity to the anchor is the only spatial cue. Dismissal persists via `preferences.onboarding_seen`. Relaunchable from Help → Show Onboarding Tour… (native menu on macOS, menu pill on Win/Linux). The tour pauses while `ModalActive` is set (any modal or palette open) and doesn't autostart under one.
 
 Systems: `onboarding_autostart_system` (fires once when prefs say unseen) and `onboarding_overlay_system` (draws cards in `EguiPrimaryContextPass`).
 

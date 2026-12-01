@@ -4,7 +4,7 @@ use crate::mirror::Mirror;
 use crate::picking::{Hit, cursor_ray, pick, pick_with, union_bounds};
 use crate::select::{
     DOUBLE_CLICK_SECS, SelectState, Selection, SelectionAabb, clear_selection,
-    connected_same_color, fill_region, recolor_selection,
+    connected_same_color, fill_region, move_collides, recolor_selection, shift_cells,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -12,9 +12,7 @@ use bevy::window::PrimaryWindow;
 use bevy_egui::EguiContexts;
 use roxel::grid::{Color8, VoxelGrid};
 use roxel::history::History;
-use roxel::shapes::{
-    ShapePrimitive, ellipse_cells, ellipsoid_cells, extrude, line2d_cells, rect_cells,
-};
+use roxel::shapes::{ShapePrimitive, compute_shape_cells, line3d};
 use std::collections::HashMap;
 
 #[derive(SystemParam)]
@@ -242,10 +240,9 @@ pub struct MoveDragState {
     pub applied_delta: IVec3,
     /// Pre-drag occupied cells inside the selection AABB.
     pub originals: Vec<(IVec3, Color8)>,
-    /// `originals` cells as a hash set keyed by tuple. Cached so the collision
-    /// check in each drag frame is O(1) per moving cell instead of rebuilding
-    /// a set every frame.
-    pub originals_set: std::collections::HashSet<(i32, i32, i32)>,
+    /// `originals` cells as a set. Cached so the collision check in each drag
+    /// frame doesn't rebuild it.
+    pub originals_set: std::collections::HashSet<IVec3>,
     pub original_aabb: Option<SelectionAabb>,
     /// Snapshot of the selection's cell mask at drag start. Carries the per-
     /// cell selection through the move so cancel/abort restores it intact and
@@ -409,69 +406,6 @@ pub struct ShapeState {
     pub drag: FacePlaneDrag,
 }
 
-fn line3d(a: IVec3, b: IVec3) -> Vec<IVec3> {
-    let d = (b - a).abs();
-    let s = IVec3::new(
-        if b.x >= a.x { 1 } else { -1 },
-        if b.y >= a.y { 1 } else { -1 },
-        if b.z >= a.z { 1 } else { -1 },
-    );
-    let (dx, dy, dz) = (d.x, d.y, d.z);
-    let mut cur = a;
-    let mut out = Vec::with_capacity(dx.max(dy).max(dz) as usize + 1);
-    out.push(cur);
-    if dx >= dy && dx >= dz {
-        let (mut p1, mut p2) = (2 * dy - dx, 2 * dz - dx);
-        while cur.x != b.x {
-            if p1 >= 0 {
-                cur.y += s.y;
-                p1 -= 2 * dx;
-            }
-            if p2 >= 0 {
-                cur.z += s.z;
-                p2 -= 2 * dx;
-            }
-            cur.x += s.x;
-            p1 += 2 * dy;
-            p2 += 2 * dz;
-            out.push(cur);
-        }
-    } else if dy >= dx && dy >= dz {
-        let (mut p1, mut p2) = (2 * dx - dy, 2 * dz - dy);
-        while cur.y != b.y {
-            if p1 >= 0 {
-                cur.x += s.x;
-                p1 -= 2 * dy;
-            }
-            if p2 >= 0 {
-                cur.z += s.z;
-                p2 -= 2 * dy;
-            }
-            cur.y += s.y;
-            p1 += 2 * dx;
-            p2 += 2 * dz;
-            out.push(cur);
-        }
-    } else {
-        let (mut p1, mut p2) = (2 * dy - dz, 2 * dx - dz);
-        while cur.z != b.z {
-            if p1 >= 0 {
-                cur.y += s.y;
-                p1 -= 2 * dz;
-            }
-            if p2 >= 0 {
-                cur.x += s.x;
-                p2 -= 2 * dz;
-            }
-            cur.z += s.z;
-            p1 += 2 * dy;
-            p2 += 2 * dx;
-            out.push(cur);
-        }
-    }
-    out
-}
-
 fn axis_of_normal(n: IVec3) -> usize {
     if n.x != 0 {
         0
@@ -567,15 +501,6 @@ pub(crate) fn constrain_move_delta(delta: IVec3, axis: usize, lock_horizontal: b
         out.y = 0;
     }
     out
-}
-
-/// Translate a signed extrude offset into the `(count, dir_sign)` pair that
-/// `shapes::extrude` expects. Offset `0` is a single on-plane slab, `+N`
-/// extrudes `N` cells outward in `base_sign`, `-N` extrudes `N` cells inward.
-pub(crate) fn extrude_args_from_signed_offset(offset: i32, base_sign: i32) -> (i32, i32) {
-    let count = offset.unsigned_abs() as i32 + 1;
-    let dir_sign = if offset >= 0 { base_sign } else { -base_sign };
-    (count, dir_sign)
 }
 
 /// Signed extrude offset: cells away from the anchor plane in the normal
@@ -690,18 +615,14 @@ fn shape_commit(
         drag.reset();
         return;
     };
-    let cells = if options.primitive == ShapePrimitive::Sphere {
-        ellipsoid_cells(c1, c2, anchor.axis, drag.thickness, drag.normal_sign)
-    } else {
-        let base = match options.primitive {
-            ShapePrimitive::Rectangle => rect_cells(c1, c2, anchor.axis, true),
-            ShapePrimitive::Ellipse => ellipse_cells(c1, c2, anchor.axis, true),
-            ShapePrimitive::Line => line2d_cells(c1, c2, anchor.axis),
-            ShapePrimitive::Sphere => unreachable!(),
-        };
-        let (count, dir_sign) = extrude_args_from_signed_offset(drag.thickness, drag.normal_sign);
-        extrude(&base, anchor.axis, count, dir_sign)
-    };
+    let cells = compute_shape_cells(
+        options.primitive,
+        c1,
+        c2,
+        anchor.axis,
+        drag.thickness,
+        drag.normal_sign,
+    );
     history.begin();
     let mut used: Vec<Color8> = Vec::new();
     for cell in cells {
@@ -1305,7 +1226,7 @@ pub fn move_drag_system(
         drag.anchor = Some(anchor);
         drag.start_cell = Some(start_cell);
         drag.applied_delta = IVec3::ZERO;
-        drag.originals_set = originals.iter().map(|(p, _)| (p.x, p.y, p.z)).collect();
+        drag.originals_set = originals.iter().map(|(p, _)| *p).collect();
         drag.originals = originals;
         drag.original_aabb = Some(effective_aabb);
         drag.original_cells = selection.cells.clone();
@@ -1347,23 +1268,12 @@ pub fn move_drag_system(
         // Collision check: refuse shifts that would land a moving voxel on
         // a pre-stroke voxel that isn't part of the moving set. Keeps the
         // selection from devouring obstacles in its path.
-        let mut collides = false;
-        for (src, _) in &drag.originals {
-            let dst = *src + new_delta;
-            let key = (dst.x, dst.y, dst.z);
-            if drag.originals_set.contains(&key) {
-                continue;
-            }
-            let pre = match history.pre_stroke_value(dst) {
-                Some(v) => v,
-                None => grid.get(dst),
-            };
-            if pre.is_some() {
-                collides = true;
-                break;
-            }
-        }
-        if collides {
+        if move_collides(&drag.originals_set, new_delta, |p| {
+            history
+                .pre_stroke_value(p)
+                .unwrap_or_else(|| grid.get(p))
+                .is_some()
+        }) {
             return;
         }
 
@@ -1393,12 +1303,9 @@ pub fn move_drag_system(
         }
         drag.prev_state = new_state;
         drag.applied_delta = new_delta;
-        selection.aabb = Some(SelectionAabb {
-            min: orig_aabb.min + new_delta,
-            max: orig_aabb.max + new_delta,
-        });
+        selection.aabb = Some(orig_aabb.shifted(new_delta));
         if let Some(orig_cells) = &drag.original_cells {
-            selection.cells = Some(orig_cells.iter().map(|p| *p + new_delta).collect());
+            selection.cells = Some(shift_cells(orig_cells, new_delta));
         }
         return;
     }
@@ -1432,12 +1339,7 @@ pub fn alt_eyedropper_system(keys: Res<ButtonInput<KeyCode>>, mut tool: ResMut<T
 #[cfg(test)]
 mod tests {
     use super::*;
-    use roxel::shapes::{extrude, rect_cells};
     use std::collections::HashSet;
-
-    fn cells_set(cells: Vec<IVec3>) -> HashSet<(i32, i32, i32)> {
-        cells.into_iter().map(|c| (c.x, c.y, c.z)).collect()
-    }
 
     fn hit(cell: IVec3, normal: IVec3) -> Hit {
         Hit {
@@ -1642,56 +1544,6 @@ mod tests {
         ] {
             assert_eq!(constrain_shape_corner2(prim, 1, c1, c1), c1);
         }
-    }
-
-    #[test]
-    fn extrude_args_zero_offset_is_single_slab_in_normal_direction() {
-        let (count, dir) = extrude_args_from_signed_offset(0, 1);
-        assert_eq!((count, dir), (1, 1));
-        let (count, dir) = extrude_args_from_signed_offset(0, -1);
-        assert_eq!((count, dir), (1, -1));
-    }
-
-    #[test]
-    fn extrude_args_positive_offset_grows_outward() {
-        assert_eq!(extrude_args_from_signed_offset(3, 1), (4, 1));
-        assert_eq!(extrude_args_from_signed_offset(3, -1), (4, -1));
-    }
-
-    #[test]
-    fn extrude_args_negative_offset_flips_direction() {
-        assert_eq!(extrude_args_from_signed_offset(-3, 1), (4, -1));
-        assert_eq!(extrude_args_from_signed_offset(-3, -1), (4, 1));
-    }
-
-    #[test]
-    fn shape_extrude_negative_offset_carves_into_surface() {
-        // Footprint on a horizontal slab at y=5, normal +Y.
-        let c1 = IVec3::new(0, 5, 0);
-        let c2 = IVec3::new(1, 5, 1);
-        let base = rect_cells(c1, c2, 1, true);
-        // Negative offset → cells extend toward y < 5.
-        let (count, dir) = extrude_args_from_signed_offset(-2, 1);
-        let cells = cells_set(extrude(&base, 1, count, dir));
-        assert!(cells.contains(&(0, 5, 0)));
-        assert!(cells.contains(&(0, 4, 0)));
-        assert!(cells.contains(&(0, 3, 0)));
-        assert!(!cells.contains(&(0, 6, 0)));
-        assert!(!cells.contains(&(0, 2, 0)));
-    }
-
-    #[test]
-    fn shape_extrude_positive_offset_extends_in_normal_direction() {
-        let c1 = IVec3::new(0, 5, 0);
-        let c2 = IVec3::new(1, 5, 1);
-        let base = rect_cells(c1, c2, 1, true);
-        let (count, dir) = extrude_args_from_signed_offset(2, 1);
-        let cells = cells_set(extrude(&base, 1, count, dir));
-        assert!(cells.contains(&(0, 5, 0)));
-        assert!(cells.contains(&(0, 6, 0)));
-        assert!(cells.contains(&(0, 7, 0)));
-        assert!(!cells.contains(&(0, 4, 0)));
-        assert!(!cells.contains(&(0, 8, 0)));
     }
 
     const C_R: Color8 = [255, 0, 0, 255];

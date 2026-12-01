@@ -27,7 +27,7 @@ use crate::actions::{Action, ActionQueue, Origin};
 use crate::camera::ViewportRect;
 use crate::onboarding::OnboardingAnchors;
 use crate::shot::{GradientMode, ResPreset, ShotPanel, ShotParams, ShotRequest, ShotSession};
-use crate::snapshot::PngWrites;
+use crate::snapshot::{PngWrites, capture_rgba, write_png};
 use crate::theme::{Preferences, ThemePref};
 use crate::ui::{GuardedAction, ToastKind, Toasts, UnsavedGuard};
 
@@ -811,16 +811,10 @@ fn on_window_captured(
 ) {
     commands.entity(trigger.entity).despawn();
     let path = cap.args.out.clone();
-    let result = trigger
-        .image
-        .clone()
-        .try_into_dynamic()
+    let result = capture_rgba(trigger.image.clone())
         .map_err(|e| format!("couldn't read the capture: {e}"))
         .and_then(|img| {
-            roxel::io::atomic::write_with(&path, |w| {
-                img.to_rgba8().write_to(w, image::ImageFormat::Png)
-            })
-            .map_err(|e| format!("couldn't write {}: {e}", path.display()))
+            write_png(&path, &img).map_err(|e| format!("couldn't write {}: {e}", path.display()))
         });
     cap.phase = Phase::Done(result);
 }

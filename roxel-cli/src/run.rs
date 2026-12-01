@@ -1,6 +1,7 @@
+use crate::convert;
 use crate::load::{self, Model};
-use crate::{color, convert};
 use anyhow::{Context, Result, anyhow, bail};
+use roxel::color_space::parse_hex_rgba;
 use roxel::grid::{Color8, VoxelGrid};
 use roxel::history::History;
 use roxel::script::{self, Command, Limits, Manifest, Param, ParamKind, ScriptCtx, ScriptError};
@@ -121,7 +122,7 @@ fn parse_param(file: &str, command: &Command, id: &str, text: &str) -> Result<Pa
             "false" => Ok(Param::Bool(false)),
             _ => Err(bad("true or false")),
         },
-        ParamKind::Color { .. } => color::parse_hex(text)
+        ParamKind::Color { .. } => parse_hex_rgba(text)
             .map(Param::Color)
             .ok_or_else(|| bad("#rrggbb or #rrggbbaa")),
         ParamKind::Choice { options, .. } => options

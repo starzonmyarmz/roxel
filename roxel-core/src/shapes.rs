@@ -123,6 +123,70 @@ pub fn line2d_cells(c1: IVec3, c2: IVec3, axis: usize) -> Vec<IVec3> {
     out
 }
 
+/// 3D Bresenham line from `a` to `b`, both included.
+pub fn line3d(a: IVec3, b: IVec3) -> Vec<IVec3> {
+    let d = (b - a).abs();
+    let s = IVec3::new(
+        if b.x >= a.x { 1 } else { -1 },
+        if b.y >= a.y { 1 } else { -1 },
+        if b.z >= a.z { 1 } else { -1 },
+    );
+    let (dx, dy, dz) = (d.x, d.y, d.z);
+    let mut cur = a;
+    let mut out = Vec::with_capacity(dx.max(dy).max(dz) as usize + 1);
+    out.push(cur);
+    if dx >= dy && dx >= dz {
+        let (mut p1, mut p2) = (2 * dy - dx, 2 * dz - dx);
+        while cur.x != b.x {
+            if p1 >= 0 {
+                cur.y += s.y;
+                p1 -= 2 * dx;
+            }
+            if p2 >= 0 {
+                cur.z += s.z;
+                p2 -= 2 * dx;
+            }
+            cur.x += s.x;
+            p1 += 2 * dy;
+            p2 += 2 * dz;
+            out.push(cur);
+        }
+    } else if dy >= dx && dy >= dz {
+        let (mut p1, mut p2) = (2 * dx - dy, 2 * dz - dy);
+        while cur.y != b.y {
+            if p1 >= 0 {
+                cur.x += s.x;
+                p1 -= 2 * dy;
+            }
+            if p2 >= 0 {
+                cur.z += s.z;
+                p2 -= 2 * dy;
+            }
+            cur.y += s.y;
+            p1 += 2 * dx;
+            p2 += 2 * dz;
+            out.push(cur);
+        }
+    } else {
+        let (mut p1, mut p2) = (2 * dy - dz, 2 * dx - dz);
+        while cur.z != b.z {
+            if p1 >= 0 {
+                cur.y += s.y;
+                p1 -= 2 * dz;
+            }
+            if p2 >= 0 {
+                cur.x += s.x;
+                p2 -= 2 * dz;
+            }
+            cur.z += s.z;
+            p1 += 2 * dy;
+            p2 += 2 * dx;
+            out.push(cur);
+        }
+    }
+    out
+}
+
 pub fn extrude(cells: &[IVec3], axis: usize, thickness: i32, sign: i32) -> Vec<IVec3> {
     let t = thickness.max(1);
     let s = if sign == 0 { 1 } else { sign };
@@ -413,6 +477,45 @@ mod tests {
         let mut ys: Vec<_> = ys.into_iter().collect();
         ys.sort();
         assert_eq!(ys, vec![5, 6, 7]);
+    }
+
+    #[test]
+    fn line3d_steps_one_cell_at_a_time_between_its_endpoints() {
+        assert_eq!(line3d(IVec3::ONE, IVec3::ONE), vec![IVec3::ONE]);
+        let (a, b) = (IVec3::new(0, 0, 0), IVec3::new(6, 3, -2));
+        let cells = line3d(a, b);
+        assert_eq!(cells.len(), 7);
+        assert_eq!(cells.first(), Some(&a));
+        assert_eq!(cells.last(), Some(&b));
+        for w in cells.windows(2) {
+            assert_eq!((w[1] - w[0]).abs().max_element(), 1, "{w:?}");
+        }
+    }
+
+    #[test]
+    fn compute_shape_negative_thickness_carves_into_surface() {
+        let rect = |normal_sign| {
+            set(compute_shape_cells(
+                ShapePrimitive::Rectangle,
+                IVec3::new(0, 5, 0),
+                IVec3::new(1, 5, 1),
+                1,
+                -2,
+                normal_sign,
+            ))
+        };
+        let down = rect(1);
+        for y in 3..=5 {
+            assert!(down.contains(&(0, y, 0)));
+        }
+        assert!(!down.contains(&(0, 6, 0)));
+        assert!(!down.contains(&(0, 2, 0)));
+
+        let up = rect(-1);
+        for y in 5..=7 {
+            assert!(up.contains(&(0, y, 0)));
+        }
+        assert!(!up.contains(&(0, 4, 0)));
     }
 
     #[test]

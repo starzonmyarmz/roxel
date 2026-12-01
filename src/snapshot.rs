@@ -206,7 +206,7 @@ pub fn start_snapshot_system(
                   mut session: ResMut<SnapshotSession>,
                   mut in_progress: ResMut<SnapshotInProgress>,
                   mut captured: ResMut<CapturedPreview>| {
-                let bytes = image_to_png_bytes(&trigger.image).unwrap_or_default();
+                let bytes = image_to_png_bytes(trigger.image.clone()).unwrap_or_default();
                 captured.0 = Some(bytes);
                 if let Some(cam) = session.camera.take() {
                     commands.entity(cam).despawn();
@@ -244,30 +244,57 @@ pub fn start_snapshot_system(
     }
 }
 
-fn image_to_png_bytes(img: &Image) -> anyhow::Result<Vec<u8>> {
+/// A screenshot capture as 8-bit RGBA.
+pub fn capture_rgba(img: Image) -> anyhow::Result<image::RgbaImage> {
     let dyn_img = img
-        .clone()
         .try_into_dynamic()
         .map_err(|e| anyhow::anyhow!("image format not convertible: {e:?}"))?;
-    let rgba = dyn_img.into_rgba8();
+    Ok(dyn_img.into_rgba8())
+}
+
+/// Writes `img` to `path` as a PNG, atomically.
+pub fn write_png(path: &Path, img: &image::RgbaImage) -> image::ImageResult<()> {
+    roxel::io::atomic::write_with(path, |w| img.write_to(w, image::ImageFormat::Png))
+}
+
+fn image_to_png_bytes(img: Image) -> anyhow::Result<Vec<u8>> {
     let mut buf = std::io::Cursor::new(Vec::new());
-    rgba.write_to(&mut buf, image::ImageFormat::Png)?;
+    capture_rgba(img)?.write_to(&mut buf, image::ImageFormat::Png)?;
     Ok(buf.into_inner())
 }
 
 fn save_rgba_png(path: &Path, img: Image) -> anyhow::Result<()> {
-    let dyn_img = img
-        .try_into_dynamic()
-        .map_err(|e| anyhow::anyhow!("image format not convertible: {e:?}"))?;
-    let rgba = dyn_img.into_rgba8();
-    roxel::io::atomic::write_with(path, |w| rgba.write_to(w, image::ImageFormat::Png))?;
-    Ok(())
+    Ok(write_png(path, &capture_rgba(img)?)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension};
     use bevy::tasks::TaskPool;
+
+    #[test]
+    fn capture_round_trips_through_a_png_file() {
+        let px = [10, 20, 30, 128];
+        let capture = Image::new_fill(
+            Extent3d {
+                width: 2,
+                height: 3,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            &px,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        let path = std::env::temp_dir().join("roxel-capture-round-trip.png");
+        write_png(&path, &capture_rgba(capture).unwrap()).unwrap();
+        let read = image::open(&path).unwrap().into_rgba8();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(read.dimensions(), (2, 3));
+        assert!(read.pixels().all(|p| p.0 == px));
+    }
 
     #[test]
     fn png_writes_drain_each_finished_job_once() {

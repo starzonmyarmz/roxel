@@ -75,21 +75,7 @@ pub fn rail_button(
         .tint(icon_tint);
 
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = pad::NONE;
-        ui.spacing_mut().interact_size = gap::NONE;
-        let w = ui.visuals_mut();
-        w.widgets.inactive.bg_fill = inactive_fill;
-        w.widgets.inactive.weak_bg_fill = inactive_fill;
-        w.widgets.inactive.bg_stroke = egui::Stroke::NONE;
-        w.widgets.inactive.expansion = 0.0;
-        w.widgets.hovered.bg_fill = hovered_fill;
-        w.widgets.hovered.weak_bg_fill = hovered_fill;
-        w.widgets.hovered.bg_stroke = egui::Stroke::NONE;
-        w.widgets.hovered.expansion = 0.0;
-        w.widgets.active.bg_fill = hovered_fill;
-        w.widgets.active.weak_bg_fill = hovered_fill;
-        w.widgets.active.bg_stroke = egui::Stroke::NONE;
-        w.widgets.active.expansion = 0.0;
+        flat_icon_button_style(ui, inactive_fill, hovered_fill);
         ui.add_sized(
             button_size,
             egui::Button::image(icon_img)
@@ -98,6 +84,24 @@ pub fn rail_button(
         )
     })
     .inner
+}
+
+/// Strokeless icon-button visuals: `rest` when idle, `hover` when hovered or
+/// pressed, no padding so the caller's size is exact. Scope it yourself.
+fn flat_icon_button_style(ui: &mut egui::Ui, rest: egui::Color32, hover: egui::Color32) {
+    ui.spacing_mut().button_padding = pad::NONE;
+    ui.spacing_mut().interact_size = gap::NONE;
+    let w = &mut ui.visuals_mut().widgets;
+    for (state, fill) in [
+        (&mut w.inactive, rest),
+        (&mut w.hovered, hover),
+        (&mut w.active, hover),
+    ] {
+        state.bg_fill = fill;
+        state.weak_bg_fill = fill;
+        state.bg_stroke = egui::Stroke::NONE;
+        state.expansion = 0.0;
+    }
 }
 
 /// A hairline across the tool rail between groups of buttons.
@@ -125,23 +129,8 @@ pub fn icon_only_button(
     let img = egui::Image::new(icon_src)
         .fit_to_exact_size(icon::md_square())
         .tint(tint);
-    let hover_fill = theme.hover_fill();
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = pad::NONE;
-        ui.spacing_mut().interact_size = gap::NONE;
-        let w = ui.visuals_mut();
-        w.widgets.inactive.bg_fill = egui::Color32::TRANSPARENT;
-        w.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-        w.widgets.inactive.bg_stroke = egui::Stroke::NONE;
-        w.widgets.inactive.expansion = 0.0;
-        w.widgets.hovered.bg_fill = hover_fill;
-        w.widgets.hovered.weak_bg_fill = hover_fill;
-        w.widgets.hovered.bg_stroke = egui::Stroke::NONE;
-        w.widgets.hovered.expansion = 0.0;
-        w.widgets.active.bg_fill = hover_fill;
-        w.widgets.active.weak_bg_fill = hover_fill;
-        w.widgets.active.bg_stroke = egui::Stroke::NONE;
-        w.widgets.active.expansion = 0.0;
+        flat_icon_button_style(ui, egui::Color32::TRANSPARENT, theme.hover_fill());
         // `add_sized` centers the icon; `Button::min_size` left-aligns it.
         ui.add_enabled_ui(enabled, |ui| {
             ui.add_sized(

@@ -76,9 +76,8 @@ pub fn paste_stamp(
     target_anchor: IVec3,
 ) -> Option<SelectionAabb> {
     let delta = target_anchor - stamp.origin;
-    let new_min = stamp.aabb.min + delta;
-    let new_max = stamp.aabb.max + delta;
-    if new_min.y < 0 {
+    let pasted = stamp.aabb.shifted(delta);
+    if pasted.min.y < 0 {
         return None;
     }
     history.begin();
@@ -90,10 +89,7 @@ pub fn paste_stamp(
         history.record(grid, dst, Some(*color));
     }
     history.end();
-    Some(SelectionAabb {
-        min: new_min,
-        max: new_max,
-    })
+    Some(pasted)
 }
 
 /// Build the cell mask of a pasted region — used to update `Selection.cells`
